@@ -13,6 +13,7 @@
 [![ONNX Local](https://img.shields.io/badge/embeddings-E5--multilingual%20(ONNX%20Local)-green.svg)](https://github.com/microsoft/onnxruntime)
 [![SQLite + Markdown](https://img.shields.io/badge/storage-SQLite%20%2B%20Markdown-orange.svg)](https://obsidian.md/)
 [![28 suítes](https://img.shields.io/badge/testes-28%20su%C3%ADtes-blue.svg)](#busca-vetorial-local-e-bateria-de-28-suítes-automatizadas)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![v0.5.9](https://img.shields.io/badge/version-v0.5.9-blueviolet.svg)](https://github.com/leoguimaraes49/epistemic-memory-core/releases/tag/v0.5.9)
 
 ![Visão Geral da Arquitetura](docs/arquitetura.jpg)
@@ -132,7 +133,7 @@ Veja também os guias operacionais de [Execução](docs/guias/EXECUCAO.md), [Aut
 ├── scripts/                     # iniciar-template.py, benchmark_escala.py, stress_caos_concorrencia.py
 ├── src/                         # Motor epistêmico (25 módulos Python + pacote emc_resources no build wheel)
 ├── tests/                       # 28 suítes oficiais (autoteste) + 2 scripts MCP de regressão
-├── LICENSE                      # Licença Non-Commercial Source-Available de autoria exclusiva
+├── LICENSE                      # Licença MIT (open source aprovada pela OSI)
 ├── PRIVACY.md / SECURITY.md     # Política de privacidade local-first e política de segurança
 ├── README.md / README.pt-BR.md  # Documentação principal (EN) e versão em Português (PT-BR)
 ├── pyproject.toml / setup.py    # Pacote v0.5.9, recursos wheel e 6 CLIs (emc, emc-mcp, emc-dashboard, emc-verifier, emc-dossie, emc-gateway)
@@ -168,4 +169,4 @@ $env:CEREBRO_PESSOAL_ACESSO = "permitido"
 - **Garantias físicas e de protocolo:** integridade por `SHA-256`, cadeias auditáveis de revisão, travas exclusivas por plataforma retidas até o `COMMIT` SQLite (`CreateFileW dwShareMode=0` no Windows; `flock` + `verify_posix_file` em Linux/macOS — veja [Garantias de Execução](00_Manual/manual-cerebro-15-garantias-de-execucao.md#arquivos-controlados-por-plataforma)), validação de escopo pré-escrita e recibos `lab-assurance-2` verificáveis sem LLM.
 - **Limites conscientes:** o sistema não inventa diagnósticos nem perfis inferidos, não emite probabilidades sem base empírica, não transmite relatos locais para serviços externos não autorizados e jamais executa autoalteração arbitrária de código ou escalação de privilégios.
 - **Privacidade e segurança:** processamento local-first sem telemetria ([`PRIVACY.md`](PRIVACY.md)) e reporte responsável de vulnerabilidades ([`SECURITY.md`](SECURITY.md)), com *rate limiting* em janela deslizante nas superfícies MCP e HTTP locais.
-- **Licença:** distribuído sob licença **Non-Commercial Source-Available** ([`LICENSE`](LICENSE)) de autoria exclusiva de **Leonardo Guimarães (`@leoguimaraes49`)** — permitido para estudo, pesquisa acadêmica, auditoria técnica e uso estritamente pessoal sem fins lucrativos; vedado uso comercial, revenda ou oferta hospedada/SaaS sem autorização prévia por escrito do Autor.
+- **Licença:** código aberto sob a **Licença MIT** ([`LICENSE`](LICENSE)), copyright **Leonardo Guimarães (`@leoguimaraes49`)**.

@@ -9,6 +9,12 @@ description = "Motor determinístico de memória estruturada, auditoria de premi
 readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
 authors = [
     { name = "Leonardo Guimarães (@leoguimaraes49)" }
 ]

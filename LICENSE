@@ -1,64 +1,21 @@
-Epistemic Memory Core — Non-Commercial Source-Available License
-=====================================================================
+MIT License
 
-Copyright (c) 2026 Leonardo Guimarães (@leoguimaraes49).
-All Rights Reserved / Todos os Direitos Reservados.
+Copyright (c) 2026 Leonardo Guimarães (@leoguimaraes49)
 
----------------------------------------------------------------------
-[PORTUGUÊS] TERMOS DE USO PESSOAL E NÃO COMERCIAL
----------------------------------------------------------------------
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-1. CONCESSÃO DE USO PESSOAL E DE PESQUISA
-É concedida permissão gratuita a qualquer pessoa física para visualizar,
-clonar, compilar, modificar e executar este software exclusivamente para:
-  a) Uso estritamente pessoal e não comercial (ex.: gestão de conhecimento
-     pessoal em ambiente próprio);
-  b) Estudo, pesquisa acadêmica e avaliação técnica de portfólio.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
-2. PROIBIÇÃO DE USO COMERCIAL POR TERCEIROS
-É expressamente proibido a terceiros, pessoas jurídicas ou indivíduos,
-sem autorização prévia, explícita e por escrito do Autor:
-  a) Comercializar, revender, sublicenciar ou distribuir este software
-     ou obras derivadas mediante pagamento ou vantagem econômica;
-  b) Utilizar este software, no todo ou em parte, para operar produtos
-     comerciais, plataformas SaaS, APIs pagas, consultorias comerciais ou
-     infraestrutura corporativa de produção;
-  c) Remover ou alterar avisos de autoria e propriedade intelectual.
-
-3. RESERVA EXCLUSIVA DE DIREITOS COMERCIAIS AO AUTOR
-Todos os direitos de exploração comercial, licenciamento empresarial,
-criação de produtos pagos e uso comercial futuro pertencem exclusiva e
-integralmente ao Autor (Leonardo Guimarães).
-
-4. ISENÇÃO DE GARANTIA
-O SOFTWARE É FORNECIDO "COMO ESTÁ", SEM GARANTIA DE QUALQUER TIPO,
-EXPRESSA OU IMPLÍCITA. EM NENHUMA HIPÓTESE O AUTOR SERÁ RESPONSÁVEL POR
-QUAISQUER DANOS OU PREJUÍZOS DECORRENTES DO USO DESTE SOFTWARE.
-
----------------------------------------------------------------------
-[ENGLISH] NON-COMMERCIAL SOURCE-AVAILABLE TERMS
----------------------------------------------------------------------
-
-1. PERSONAL & RESEARCH GRANT
-Permission is hereby granted, free of charge, to individuals to view,
-clone, modify, and run this software solely for:
-  a) Strictly personal, non-commercial use;
-  b) Educational study, academic research, and technical evaluation.
-
-2. NO COMMERCIAL USE BY THIRD PARTIES
-Without prior express written consent from the Author, you may NOT:
-  a) Sell, resell, sublicense, or commercially distribute this software
-     or any derivative works;
-  b) Use this software, in whole or in part, to provide commercial services,
-     hosted SaaS products, paid APIs, or production enterprise systems;
-  c) Remove or alter any copyright or attribution notices.
-
-3. EXCLUSIVE COMMERCIAL RIGHTS RESERVED BY AUTHOR
-All rights to commercialize, offer paid licenses, build proprietary
-products, or monetize this software now and in the future are exclusively
-reserved to the Author (Leonardo Guimarães).
-
-4. DISCLAIMER OF WARRANTY
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
-OR IMPLIED. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM OR
-DAMAGES ARISING FROM THE USE OF THIS SOFTWARE.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

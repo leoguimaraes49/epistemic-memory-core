@@ -13,6 +13,7 @@
 [![ONNX Local](https://img.shields.io/badge/embeddings-E5--multilingual%20(ONNX%20Local)-green.svg)](https://github.com/microsoft/onnxruntime)
 [![SQLite + Markdown](https://img.shields.io/badge/storage-SQLite%20%2B%20Markdown-orange.svg)](https://obsidian.md/)
 [![28 suites](https://img.shields.io/badge/tests-28%20suites-blue.svg)](#local-vector-search-and-28-automated-test-suites)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![v0.5.9](https://img.shields.io/badge/version-v0.5.9-blueviolet.svg)](https://github.com/leoguimaraes49/epistemic-memory-core/releases/tag/v0.5.9)
 
 ![Architecture Overview](docs/architecture-en.jpg)
@@ -142,7 +143,7 @@ See [`apps/agent_memory_sdk/README.md`](apps/agent_memory_sdk/README.md) and ope
 ├── scripts/                     # iniciar-template.py, benchmark_escala.py, stress_caos_concorrencia.py
 ├── src/                         # Core transactional engine (25 Python modules + emc_resources in wheel builds)
 ├── tests/                       # 28 official automated test suites + 2 standalone MCP regression scripts
-├── LICENSE                      # Custom Non-Commercial Source-Available License
+├── LICENSE                      # MIT License (OSI-approved open source)
 ├── PRIVACY.md / SECURITY.md     # Local-first privacy policy and security policy
 ├── README.md / README.pt-BR.md  # Primary English documentation and Brazilian Portuguese mirror
 ├── pyproject.toml / setup.py    # v0.5.9 metadata, wheel resources & 6 CLI entrypoints (emc, emc-mcp, emc-dashboard, emc-verifier, emc-dossie, emc-gateway)
@@ -177,4 +178,4 @@ CEREBRO_PESSOAL_ACESSO=permitido ./.venv/bin/python scripts/stress_caos_concorre
 - **Implemented Controls:** raw-byte `SHA-256` verification, auditable revision chains, platform-specific exclusive file locks held across SQLite `COMMIT` (`CreateFileW dwShareMode=0` on Windows; `flock` + `verify_posix_file` on Linux/macOS — see [Execution Guarantees](00_Manual/manual-cerebro-15-garantias-de-execucao.md#arquivos-controlados-por-plataforma)), pre-mkdir scope validation, and LLM-free `lab-assurance-2` receipts.
 - **Explicit Non-Goals:** the system does not fabricate diagnoses or inferred profiles, does not emit unsupported probabilities, does not transmit local notes to unauthorized external services, and never performs arbitrary code self-modification or privilege escalation.
 - **Privacy & Security:** local-first processing with zero telemetry ([`PRIVACY.md`](PRIVACY.md)), responsible vulnerability reporting ([`SECURITY.md`](SECURITY.md)), and sliding-window rate limiting across local MCP and HTTP surfaces.
-- **License:** published under a custom **Non-Commercial Source-Available License** ([`LICENSE`](LICENSE)), authored exclusively by **Leonardo Guimarães (`@leoguimaraes49`)** — permitted for personal non-commercial use, academic research, educational study, and technical code auditing; commercial use, resale, and hosted/SaaS deployments require prior written authorization from the Author.
+- **License:** open source under the **MIT License** ([`LICENSE`](LICENSE)), copyright **Leonardo Guimarães (`@leoguimaraes49`)**.
