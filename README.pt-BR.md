@@ -2,9 +2,9 @@
 
 > **Memória transacional local-first para agentes de IA que invalida automaticamente conclusões obsoletas quando uma fonte muda.**
 >
-> Governança determinística de premissas, verificação formal de alegações na biblioteca padrão, firewall anti-falsa atribuição e busca híbrida ONNX sobre SQLite + Markdown — utilizável diretamente via CLI e bancadas web locais, ou conectado a **xAI Grok**, **OpenAI**, **Claude**, **Gemini** e **LangGraph** via **MCP (33 ferramentas)**, **SDK Python** e **Gateway HTTP/REST**.
+> Governança determinística de premissas, verificação formal de alegações na biblioteca padrão, firewall anti-falsa atribuição e busca híbrida ONNX sobre SQLite + Markdown — utilizável diretamente via CLI e bancadas web locais, ou conectado a **xAI Grok**, **OpenAI**, **Claude**, **Gemini** e **LangGraph** via **MCP (33 ferramentas canônicas PT-BR + 13 ferramentas em inglês via `emc-mcp-en`)**, **SDK Python (`EpistemicAgentGuard`)** e **Gateway HTTP/REST**.
 
-🇺🇸 [Read in English](README.md) · [Epistemic Dossier Studio](apps/dossie_studio/README.md) · [Agent Memory SDK](apps/agent_memory_sdk/README.md) · [HTTP Gateway](apps/http_gateway/README.md) · [Manual Normativo (17 Capítulos)](00_Manual/indice-manual-cerebro.md) · [Arquitetura Detalhada](docs/guias/ARQUITETURA.md) · [Privacy Policy](PRIVACY.md) · [Security](SECURITY.md)
+🇺🇸 [Read in English](README.md) · [Resultados de Benchmark](benchmarks/RESULTS.md) · [Epistemic Dossier Studio](apps/dossie_studio/README.md) · [Agent Memory SDK](apps/agent_memory_sdk/README.md) · [HTTP Gateway](apps/http_gateway/README.md) · [Manual Normativo (17 Capítulos)](00_Manual/indice-manual-cerebro.md) · [Arquitetura Detalhada](docs/guias/ARQUITETURA.md) · [Privacy Policy](PRIVACY.md) · [Security](SECURITY.md)
 
 [![CI](https://github.com/leoguimaraes49/epistemic-memory-core/actions/workflows/testes.yml/badge.svg)](https://github.com/leoguimaraes49/epistemic-memory-core/actions/workflows/testes.yml)
 [![M8ven Score](https://m8ven.ai/badge/mcp/leoguimaraes49-epistemic-memory-core-19kbfa?v=61b230699d7b3e147b2f0bc30c189d6e)](https://m8ven.ai/mcp/leoguimaraes49-epistemic-memory-core-19kbfa?s=readme)
@@ -16,9 +16,36 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![v0.5.9](https://img.shields.io/badge/version-v0.5.9-blueviolet.svg)](https://github.com/leoguimaraes49/epistemic-memory-core/releases/tag/v0.5.9)
 
+![Stale-on-Write Cascade Demo](docs/demo-stale-cascade.gif)
+
+> *Captura real do motor (`900×500` GIF89a, reproduzível via [`scripts/generate_demo_asset.py`](scripts/generate_demo_asset.py); alternativa vetorial: [`docs/demo-stale-cascade.svg`](docs/demo-stale-cascade.svg)): retificar uma cotação de engenharia (`Rev 1 -> Rev 2`) suspende instantaneamente 5 registros derivados dependentes, marca o recibo `lab-assurance-2` como `stale` e exclui todos os 5 registros obsoletos da busca (`excluded_stale=5`) com **0 chamadas extras de LLM**.*
+
 ![Visão Geral da Arquitetura](docs/arquitetura.jpg)
 
 > Para os fluxogramas Mermaid por cenário, diagrama de sequência transacional, tabela dos 25 módulos em `src/` e índice completo dos 17 capítulos normativos, consulte [`docs/guias/ARQUITETURA.md`](docs/guias/ARQUITETURA.md).
+
+---
+
+## Benchmark: Baseline RAG vs. Epistemic Memory Core
+
+Avaliação determinística em **28 casos concretos de falha** cobrindo 4 classes + **4/4 controles positivos** (detalhamento por caso em [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md)):
+
+| Métrica | Baseline RAG | Epistemic Memory Core | Casos |
+| :--- | :---: | :---: | :---: |
+| **Taxa de Vazamento *Stale*** (pós-retificação) | **100.0%** (7/7) | **0.0%** (0/7) | 7 |
+| **Taxa de Falsa Atribuição** (`atribuicao.py`) | **100.0%** (7/7) | **0.0%** (0/7) | 7 |
+| **Taxa de Aceitação de Alegação Falsa** (`lab-assurance-2`) | **100.0%** (7/7) | **0.0%** (0/7) | 7 |
+| **Taxa de Deriva em Replay** (reinícios e edições) | **100.0%** (7/7) | **0.0%** (0/7) | 7 |
+| **Taxa Global de Falha Epistêmica** | **100.0%** | **0.0%** | 28 |
+| **Chamadas Extras de LLM Exigidas** | **0** | **0** | — |
+| **Latência P50 / P95 (por caso)** | 0.20 ms / 0.86 ms | 79.43 ms / 701.89 ms | 28 |
+| **Controles Positivos Aprovados** | — | **4/4** | 4 |
+
+Reproduza localmente (workspaces temporários em `testes_temporarios/`, limpos automaticamente ao final):
+```powershell
+$env:CEREBRO_PESSOAL_ACESSO = "permitido"; $env:PYTHONUTF8 = "1"; $env:PYTHONPATH = "src"
+.\.venv\Scripts\python.exe benchmarks/stale_rag_vs_emc.py --markdown
+```
 
 ---
 
@@ -37,10 +64,13 @@
 | :--- | :--- | :--- |
 | [`src/`](src/) ([Arquitetura](docs/guias/ARQUITETURA.md)) | **Motor Core, Servidor MCP (`ponte_pessoal.py`, 33 ferramentas), CLI (`emc` / `linhagem`), Painel (`:8080`) e Autoevolução (`melhorias.py`):** persistência ACID, busca híbrida RRF e laboratório determinístico de 4 classes. | **Nenhuma** (MCP opcional) |
 | [`apps/dossie_studio/`](apps/dossie_studio/README.md) | **Epistemic Dossier Studio (`emc-dossie`, `:8090`):** bancada web e CLI para auditoria de cotações de engenharia, contratos jurídicos e protocolos de pesquisa com simulação *stale-on-write*. | **Nenhuma** |
-| [`apps/agent_memory_sdk/`](apps/agent_memory_sdk/README.md) | **Agent Memory SDK (`in-process`):** cliente Python tipado com recibos históricos por `operation_key`, limpeza segura em subdiretório descartável e esquemas prontos para **xAI Grok / OpenAI (compatível)**, **Gemini** e **LangGraph**. | **Opcional** (*tool calling* sob demanda) |
+| [`apps/agent_memory_sdk/`](apps/agent_memory_sdk/README.md) | **Agent Memory SDK (`in-process`), Servidor MCP em Inglês (`emc-mcp-en`, 13 ferramentas) e `EpistemicAgentGuard` (`grok_guard.py`):** cliente Python tipado, guardrail autoverificável em stdlib pura para **xAI Grok / OpenAI (compatível)** com relatórios HTML/JSON em modo escuro, além de esquemas para Gemini e LangGraph. | **Opcional** (demo offline sem API key inclusa) |
 | [`apps/http_gateway/`](apps/http_gateway/README.md) | **HTTP Gateway & Grafo SVG (`emc-gateway`, `:8095`):** API REST JSON v1 para qualquer linguagem + Inspetor Visual SVG de linhagem com sessão `read_only` na UI e token `Bearer` de operador (`read_write`) para escrita. | **Nenhuma** |
 
 ```powershell
+# Demonstração em 1 comando do guardrail autoverificável para xAI Grok (zero chaves de API, modo offline)
+.\.venv\Scripts\python.exe examples/grok_epistemic_agent.py --offline-demo --cleanup
+
 # Bancada interativa de auditoria (cenários prontos: engenharia_cotacao, juridico_contrato, pesquisa_decisao)
 .\.venv\Scripts\python.exe apps/dossie_studio/cli.py --workspace ./testes_temporarios/dossie serve --preload engenharia_cotacao
 
@@ -64,7 +94,7 @@ cd epistemic-memory-core
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-execucao04.txt
 
-# Opção A — Desenvolvimento editável no clone (expondo emc, emc-mcp, emc-dashboard, emc-verifier, emc-dossie, emc-gateway):
+# Opção A — Desenvolvimento editável no clone (expondo emc, emc-mcp, emc-mcp-en, emc-dashboard, emc-verifier, emc-dossie, emc-gateway):
 .\.venv\Scripts\python.exe -m pip install --no-deps -e .
 
 # Opção B — Pacote Wheel autossuficiente (embarca 00_Manual/*.md e config/*.json em emc_resources para rodar fora do clone):
@@ -101,20 +131,39 @@ Em máquinas compartilhadas ou múltiplos agentes locais com níveis distintos d
 | `ui_session_token` (embutido em `GET /`) | `read_only` | `GET /api/v1/health`, `/api/v1/graph`, `/api/v1/lineage/<id>` e busca sem mutação canônica | Rejeitado com **`HTTP 403`** (`insufficient_scope`) em `/sources`, `/sources/rectify`, `/knowledge` e `/verify-claims` |
 | Token de Operador (`--api-token` / `EMC_GATEWAY_TOKEN`) | `read_write` | Leitura integral + criação, retificação, registro de conhecimento e recibos `lab-assurance-2` | Autorizado via `Authorization: Bearer <token>` (`hmac.compare_digest`) ou desbloqueio em memória no topo da UI |
 
-### 4. Conexão Opcional via Model Context Protocol (33 Ferramentas) ou API xAI Grok / OpenAI
+### 4. Conexão de Agentes de IA (MCP em Inglês `emc-mcp-en`, MCP Canônico e Guardrail xAI Grok)
+
+**Opção A — Servidor MCP em Inglês (`emc-mcp-en`, `stdio`, 13 ferramentas anotadas):**
+Expõe `EpistemicMemoryClient` com 5 ferramentas puramente *read-only* (`memory_status`, `blast_radius`, `inspect_lineage`, `read_record`, `read_receipt` — zero escritas em disco, SQLite `mode=ro`, isentas de *rate limit*) e 8 ferramentas com *rate limiting* (`remember_source`, `rectify_source`, `register_entity`, `assert_fact`, `synthesize_knowledge`, `verify_claims`, `recall_context`, `prepare_decision`), impondo `CEREBRO_PESSOAL_ACESSO=permitido` e `is_authorized_scope` antes de criar arquivos:
+
 ```json
 {
   "mcpServers": {
-    "cerebro_pessoal": {
-      "command": "C:/caminho/epistemic-memory-core/.venv/Scripts/python.exe",
-      "args": ["C:/caminho/epistemic-memory-core/src/ponte_pessoal.py"],
-      "env": { "CEREBRO_PESSOAL_ACESSO": "permitido" }
+    "epistemic_memory": {
+      "command": "emc-mcp-en",
+      "args": ["--workspace", "C:/caminho/workspace-autorizado"],
+      "env": {
+        "CEREBRO_PESSOAL_ACESSO": "permitido",
+        "EMC_AUTHORIZED_ROOTS": "C:/caminho/workspace-autorizado"
+      }
     }
   }
 }
 ```
+*(Ou execute diretamente no clone com `python apps/agent_memory_sdk/mcp_server_en.py --workspace ...` ou `EMC_WORKSPACE`. Para o servidor MCP canônico completo com 33 ferramentas em português, utilize `emc-mcp` / `src/ponte_pessoal.py`.)*
 
-O `Agent Memory SDK` também exporta esquemas padrão de *function calling* (`client.as_openai_tools()`), compatíveis diretamente com a API **xAI Grok** (`https://api.x.ai/v1`), OpenAI e Gemini — veja [`apps/agent_memory_sdk/README.md`](apps/agent_memory_sdk/README.md).
+**Opção B — Guardrail Autoverificável para xAI Grok / OpenAI-Compatível (`EpistemicAgentGuard`):**
+Middleware em biblioteca padrão pura ([`apps/agent_memory_sdk/grok_guard.py`](apps/agent_memory_sdk/grok_guard.py)) com TLS estrito, *allowlist* anti-SSRF (`api.x.ai`, `api.openai.com` ou loopback explícito) e redação automática de segredos. Intercepta *loops* de *tool calling*, valida alegações via `lab-assurance-2`, detecta deriva de premissa no meio da sessão (`Rev 1 -> Rev 2`), bloqueia respostas obsoletas, dispara retentativa fundamentada no *diff* e exporta relatório auditável HTML/JSON/Markdown:
+
+```powershell
+# Demo offline em 1 comando sem chaves de API (bloqueia falsa atribuição + aprovação Rev 1 -> corrige na Rev 2):
+.\.venv\Scripts\python.exe examples/grok_epistemic_agent.py --offline-demo --export-html testes_temporarios/grok_audit.html --cleanup
+
+# Execução ao vivo com xAI Grok (grok-3) em https://api.x.ai/v1:
+$env:XAI_API_KEY = "xai-..."; .\.venv\Scripts\python.exe examples/grok_epistemic_agent.py --live --model grok-3 --export-html testes_temporarios/grok_live.html --cleanup
+```
+
+O `Agent Memory SDK` também exporta `EpistemicAgentGuard` e esquemas padrão de *function calling* (`client.as_openai_tools()`), compatíveis diretamente com **xAI Grok** (`https://api.x.ai/v1`), OpenAI e Gemini — veja [`apps/agent_memory_sdk/README.md`](apps/agent_memory_sdk/README.md).
 
 Veja também os guias operacionais de [Execução](docs/guias/EXECUCAO.md), [Autonomia](docs/guias/AUTONOMIA.md) e [Execução Integrada](docs/guias/EXECUCAO-INTEGRADA.md).
 
@@ -125,18 +174,20 @@ Veja também os guias operacionais de [Execução](docs/guias/EXECUCAO.md), [Aut
 ```text
 ├── 00_Manual/                   # Especificação normativa imutável (17 capítulos + manifesto SHA-256)
 ├── apps/                        # Aplicações e adaptadores sobre os contratos canônicos
-│   ├── agent_memory_sdk/        # SDK Python in-process + Function Calling opcional (xAI Grok, OpenAI, Gemini, LangGraph)
+│   ├── agent_memory_sdk/        # SDK Python + MCP em Inglês (mcp_server_en.py) + Guardrail xAI Grok (grok_guard.py)
 │   ├── dossie_studio/           # Bancada Web (:8090) + CLI para auditoria de decisões, contratos e pesquisa
 │   └── http_gateway/            # Gateway REST JSON v1 (:8095) + Inspetor SVG (read_only UI / read_write Bearer)
+├── benchmarks/                  # Benchmark reproduzível Baseline RAG vs. EMC (stale_rag_vs_emc.py + RESULTS.md)
 ├── config/                      # Manifestos operacionais (manual_manifest.json, execucao.json, autonomia.json)
-├── docs/                        # Diagramas (arquitetura.jpg, architecture-en.jpg) e docs/guias/ARQUITETURA.md
-├── scripts/                     # iniciar-template.py, benchmark_escala.py, stress_caos_concorrencia.py
+├── docs/                        # Demo animada stale-cascade (GIF/SVG), diagramas e docs/guias/ARQUITETURA.md
+├── examples/                    # Exemplos executáveis em 1 comando (grok_epistemic_agent.py)
+├── scripts/                     # iniciar-template.py, generate_demo_asset.py, benchmark_escala.py, stress_caos_concorrencia.py
 ├── src/                         # Motor epistêmico (25 módulos Python + pacote emc_resources no build wheel)
-├── tests/                       # 28 suítes oficiais (autoteste) + 2 scripts MCP de regressão
+├── tests/                       # 28 suítes oficiais (autoteste) + suítes MCP e showcase/inovação
 ├── LICENSE                      # Licença MIT (open source aprovada pela OSI)
 ├── PRIVACY.md / SECURITY.md     # Política de privacidade local-first e política de segurança
 ├── README.md / README.pt-BR.md  # Documentação principal (EN) e versão em Português (PT-BR)
-├── pyproject.toml / setup.py    # Pacote v0.5.9, recursos wheel e 6 CLIs (emc, emc-mcp, emc-dashboard, emc-verifier, emc-dossie, emc-gateway)
+├── pyproject.toml / setup.py    # Pacote v0.5.9 pronto para PyPI, recursos wheel e 7 CLIs (emc, emc-mcp, emc-mcp-en, emc-dashboard, emc-verifier, emc-dossie, emc-gateway)
 └── requirements-execucao04.txt  # Dependências Python fixadas por versão
 ```
 

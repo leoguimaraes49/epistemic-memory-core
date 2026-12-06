@@ -5,15 +5,24 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "epistemic-memory-core"
 version = "0.5.9"
-description = "Motor determinístico de memória estruturada, auditoria de premissas e verificação de evidências para agentes de IA via MCP, SDK Python e Gateway HTTP."
+description = "Local-first transactional memory protocol for AI agents with stale-on-write cascade invalidation, zero-LLM claim verification, and anti-misattribution firewall via MCP, Python SDK, and REST Gateway."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
+keywords = ["mcp", "ai-agents", "memory", "rag", "sqlite", "obsidian", "onnx", "grok", "verification"]
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Database :: Database Engines/Servers",
+    "Topic :: Security",
 ]
 authors = [
     { name = "Leonardo Guimarães (@leoguimaraes49)" }
@@ -36,6 +45,7 @@ Documentation = "https://github.com/leoguimaraes49/epistemic-memory-core/blob/ma
 [project.scripts]
 emc = "cli:main"
 emc-mcp = "ponte_pessoal:run_server"
+emc-mcp-en = "apps.agent_memory_sdk.mcp_server_en:run_server"
 emc-dashboard = "dashboard:main"
 emc-verifier = "verificador_evidencias:main"
 emc-dossie = "apps.dossie_studio.cli:main"
