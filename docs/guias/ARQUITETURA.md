@@ -1,8 +1,8 @@
 # Arquitetura Detalhada — Epistemic Memory Core (`v0.5.9`)
 
-> **Documento de referência técnica complementar ao [`README.md`](../../README.md) ([`README.en.md`](../../README.en.md)) e subordinado à especificação normativa em [`00_Manual/`](../../00_Manual/indice-manual-cerebro.md).**
+> **Documento de referência técnica complementar ao [`README.md`](../../README.md) ([`README.pt-BR.md`](../../README.pt-BR.md)) e subordinado à especificação normativa em [`00_Manual/`](../../00_Manual/indice-manual-cerebro.md).**
 
-⬅️ [Voltar ao README Principal](../../README.md) · 🇺🇸 [English Landing Page](../../README.en.md) · 📖 [Índice do Manual (17 Capítulos)](../../00_Manual/indice-manual-cerebro.md) · ⚙️ [Execução 0.2](EXECUCAO.md) · 🔄 [Autonomia 0.3](AUTONOMIA.md) · 🧩 [Execução Integrada 0.4](EXECUCAO-INTEGRADA.md)
+⬅️ [English README](../../README.md) · 🇧🇷 [README em Português](../../README.pt-BR.md) · 📖 [Índice do Manual (17 Capítulos)](../../00_Manual/indice-manual-cerebro.md) · ⚙️ [Execução 0.2](EXECUCAO.md) · 🔄 [Autonomia 0.3](AUTONOMIA.md) · 🧩 [Execução Integrada 0.4](EXECUCAO-INTEGRADA.md)
 
 ---
 

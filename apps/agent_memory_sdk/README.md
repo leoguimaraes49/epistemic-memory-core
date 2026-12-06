@@ -1,6 +1,6 @@
 # 🧠 Epistemic Agent Memory SDK
 
-SDK Python *in-process* e adaptador universal de *Function Calling* sobre o **Epistemic Memory Core**, projetado para integrar memória governada e auditável diretamente em malhas multiagente (**LangGraph**, **OpenAI Agents**, **Google Gemini SDK** ou *loops* customizados) sem exigir transporte `stdio` MCP — tanto em clone editável quanto instalado via pacote `.whl` (`pip install .`).
+SDK Python *in-process* e adaptador universal de *Function Calling* sobre o **Epistemic Memory Core**, projetado para integrar memória governada e auditável diretamente em malhas multiagente (**xAI Grok**, **OpenAI Agents**, **Google Gemini SDK**, **LangGraph** ou *loops* customizados) sem exigir transporte `stdio` MCP — tanto em clone editável quanto instalado via pacote `.whl` (`pip install .`).
 
 ## Garantias Epistemológicas Preservadas
 
@@ -72,11 +72,12 @@ raio = client.blast_radius(fonte["id"])
 
 ---
 
-## Adaptador de *Function Calling* (OpenAI & Gemini)
+## Adaptador de *Function Calling* (xAI Grok, OpenAI & Gemini)
 
 ```python
 # Esquemas prontos para provedores de LLM
-openai_tools = client.as_openai_tools()
+# `as_openai_tools()` segue o formato padrão OpenAI, compatível direto com xAI Grok (https://api.x.ai/v1) e OpenAI
+openai_or_grok_tools = client.as_openai_tools()
 gemini_decls = client.as_gemini_declarations()
 
 # Despacho seguro com JSON estruturado e código de erro determinístico
