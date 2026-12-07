@@ -681,15 +681,15 @@ HEIGHT = 500
 
 def _draw_chrome(c: Canvas, step_idx: int, data: dict[str, Any], stale_now: bool) -> None:
     # Top header bar
-    c.fill_rect(0, 0, WIDTH, 54, C_PANEL)
-    c.hline(0, WIDTH, 54, C_BORDER, 2)
+    c.fill_rect(0, 0, WIDTH, 56, C_PANEL)
+    c.hline(0, WIDTH, 56, C_BORDER, 2)
 
-    c.text(18, 12, "EPISTEMIC MEMORY CORE", C_CYAN, scale=2, pitch=13)
-    c.text(18, 36, "Live Stale-on-Write Cascade  |  Scenario: engenharia_cotacao", C_MUTED, scale=1)
+    c.text(20, 12, "EPISTEMIC MEMORY CORE", C_CYAN, scale=2, pitch=13)
+    c.text(20, 38, "Stale-on-Write Demo  |  4 steps (7-9s each)", C_MUTED, scale=1)
 
     # Step indicator pills (right side of header)
-    steps = ("1 BASELINE", "2 RECTIFY", "3 CASCADE", "4 RECALL")
-    px = 508
+    steps = ("1 BASELINE", "2 CHANGE", "3 CASCADE", "4 RECALL")
+    px = 516
     for i, lbl in enumerate(steps):
         if i == step_idx:
             fg, bg, bd = (C_AMBER, C_AMBER_BG, C_AMBER_BD) if i == 2 else (C_CYAN, C_CYAN_BG, C_CYAN_BD)
@@ -699,20 +699,27 @@ def _draw_chrome(c: Canvas, step_idx: int, data: dict[str, Any], stale_now: bool
             fg, bg, bd = C_TEXT2, C_SURFACE, C_BORDER
         else:
             fg, bg, bd = C_DIM, C_BG, C_BORDER
-        bw = c.badge(px, 18, lbl, fg, bg, bd, scale=1)
+        bw = c.badge(px, 19, lbl, fg, bg, bd, scale=1)
         px += bw + 8
+
+    # 4-segment visual progress bar right under header
+    seg_w = (WIDTH - 52) // 4
+    for i in range(4):
+        sx = 20 + i * (seg_w + 4)
+        if i < step_idx:
+            seg_col = C_TEXT2
+        elif i == step_idx:
+            seg_col = C_AMBER if i == 2 else (C_CYAN if i == 1 else C_GREEN)
+        else:
+            seg_col = C_SURFACE
+        c.fill_rect(sx, 62, seg_w, 4, seg_col)
 
     # Bottom telemetry bar
     c.fill_rect(0, HEIGHT - 34, WIDTH, 34, C_PANEL)
     c.hline(0, WIDTH, HEIGHT - 35, C_BORDER, 1)
 
     if step_idx == 1:
-        footer_left = (
-            f"Records: {data['total_records']}  |  "
-            "Transition: Rev 1 -> Rev 2  |  "
-            "Rev 1 Archived  |  "
-            "Extra LLM Calls: 0"
-        )
+        footer_left = "Rev 1 Archived  ->  Rev 2 Active  |  Extra LLM Calls: 0"
         footer_color = C_CYAN
     else:
         rec_status = "STALE" if stale_now else "VERIFIED"
@@ -721,321 +728,264 @@ def _draw_chrome(c: Canvas, step_idx: int, data: dict[str, Any], stale_now: bool
             f"Records: {data['total_records']}  |  "
             f"Suspended: {stale_cnt}  |  "
             f"Receipt: {rec_status}  |  "
-            f"Extra LLM Calls: 0"
+            "Extra LLM Calls: 0"
         )
         footer_color = C_AMBER if stale_now else C_GREEN
-    c.text(18, HEIGHT - 22, footer_left, footer_color, scale=1)
-    right_txt = "SHA-256 + RFC-6901 + SQLite ACID"
+    c.text(20, HEIGHT - 22, footer_left, footer_color, scale=1)
+    right_txt = "SQLite ACID + SHA-256 + RFC-6901"
     rw = c.text_width(right_txt, scale=1)
-    c.text(WIDTH - rw - 18, HEIGHT - 22, right_txt, C_MUTED, scale=1)
+    c.text(WIDTH - rw - 20, HEIGHT - 22, right_txt, C_MUTED, scale=1)
 
 
 def _render_frame_1(data: dict[str, Any]) -> Canvas:
-    """Frame 1: Rev 1 ACTIVE + VERIFIED Baseline DAG."""
+    """Frame 1 (7.0s): Rev 1 ACTIVE + VERIFIED Baseline — clean, high-legibility layout."""
     c = Canvas(WIDTH, HEIGHT, C_BG)
     _draw_chrome(c, 0, data, stale_now=False)
 
-    c.text(22, 68, "STEP 1 / 4  -  VERIFIED KNOWLEDGE GRAPH (REV 1 ACTIVE)", C_GREEN, scale=2, pitch=13)
+    c.text(20, 76, "STEP 1 OF 4:  REV 1 SAVED & VERIFIED", C_GREEN, scale=2, pitch=13)
 
-    # 3 Connected Cards: Source -> Derived -> Receipt (48px arrow gaps for crisp labels)
     # Card 1: Primary Source (30_Fontes)
-    c.rounded_card(18, 102, 258, 286, C_PANEL, C_CYAN_BD, accent_top=C_CYAN)
-    c.text(32, 114, "30_Fontes (PRIMARY)", C_CYAN, scale=1)
-    c.badge(204, 110, "REV 1", C_CYAN, C_CYAN_BG, C_CYAN_BD)
-    c.text(32, 136, "NebulaCloud Quote", C_TEXT, scale=2, pitch=13)
-    c.text(32, 158, "#NC-2026-09 (JSON Source)", C_MUTED, scale=1)
-    c.hline(32, 262, 174, C_BORDER, 1)
+    c.rounded_card(20, 110, 258, 272, C_PANEL, C_CYAN_BD, accent_top=C_CYAN)
+    c.text(36, 126, "1. PRIMARY SOURCE", C_CYAN, scale=1)
+    c.badge(206, 121, "REV 1", C_CYAN, C_CYAN_BG, C_CYAN_BD)
+    c.text(36, 152, "Vendor Quote", C_TEXT, scale=2, pitch=13)
+    c.text(36, 178, "NebulaCloud #NC-2026", C_MUTED, scale=1)
+    c.hline(36, 262, 198, C_BORDER, 1)
 
-    c.text(32, 184, f"id:  {data['source_id'][:14]}...", C_TEXT2, scale=1)
-    c.text(32, 200, f"sha: {data['rev1_sha256'][:14]}...", C_CYAN, scale=1)
-    c.hline(32, 262, 218, C_BORDER, 1)
+    c.fill_rect(34, 212, 230, 110, C_TERM)
+    c.stroke_rect(34, 212, 230, 110, C_BORDER)
+    c.text(46, 224, "225,000 BRL", C_GREEN, scale=2, pitch=13)
+    c.text(46, 252, "Year-1 Cost (< 240k)", C_TEXT2, scale=1)
+    c.text(46, 276, "SLA: 99.95%  |  38 ms", C_TEXT, scale=1)
+    c.text(46, 298, f"SHA: {data['rev1_sha256'][:12]}...", C_CYAN, scale=1)
 
-    c.fill_rect(30, 226, 234, 114, C_TERM)
-    c.stroke_rect(30, 226, 234, 114, C_BORDER)
-    c.text(40, 236, 'capex_setup :  45,000 BRL', C_TEXT, scale=1)
-    c.text(40, 254, 'opex_anual  : 180,000 BRL', C_GREEN, scale=1)
-    c.text(40, 272, 'year1_total : 225,000 BRL', C_GREEN, scale=1)
-    c.text(40, 290, 'sla_bps     : 9995 (99.95%)', C_TEXT, scale=1)
-    c.text(40, 308, 'p99_latency : 38 ms (<45ms)', C_TEXT2, scale=1)
-    c.badge(32, 354, "STATUS: ACTIVE", C_GREEN, C_GREEN_BG, C_GREEN_BD)
+    c.badge(36, 340, "STATUS: ACTIVE", C_GREEN, C_GREEN_BG, C_GREEN_BD)
 
-    # Arrow 1 -> 2 (x=276..324, 48px gap)
-    c.arrow_right(280, 320, 240, C_GREEN)
-    c.text(290, 218, "pin", C_GREEN, scale=1)
-    c.text(293, 248, "v1", C_GREEN, scale=1)
+    # Arrow 1 -> 2
+    c.arrow_right(284, 318, 246, C_GREEN)
+    c.text(289, 222, "pin", C_GREEN, scale=1)
+    c.text(293, 256, "v1", C_GREEN, scale=1)
 
-    # Card 2: Derived Knowledge (50_Sinteses & 10_Entidades)
-    c.rounded_card(324, 102, 252, 286, C_PANEL, C_GREEN_BD, accent_top=C_GREEN)
-    c.text(338, 114, "DERIVED KNOWLEDGE", C_GREEN, scale=1)
-    c.badge(502, 110, "ACTIVE", C_GREEN, C_GREEN_BG, C_GREEN_BD)
-    c.text(338, 136, "Viability & Plans", C_TEXT, scale=2, pitch=13)
-    c.text(338, 158, "Version-Pinned via RevRef", C_MUTED, scale=1)
-    c.hline(338, 562, 174, C_BORDER, 1)
+    # Card 2: Derived Knowledge
+    c.rounded_card(322, 110, 256, 272, C_PANEL, C_GREEN_BD, accent_top=C_GREEN)
+    c.text(338, 126, "2. DERIVED MEMORY", C_GREEN, scale=1)
+    c.badge(502, 121, "ACTIVE", C_GREEN, C_GREEN_BG, C_GREEN_BD)
+    c.text(338, 152, "Agent Summary", C_TEXT, scale=2, pitch=13)
+    c.text(338, 178, "Pinned to Quote Rev 1", C_MUTED, scale=1)
+    c.hline(338, 562, 198, C_BORDER, 1)
 
-    # Sub-cards for derived artifacts
-    c.fill_rect(338, 184, 224, 62, C_PANEL_ALT)
-    c.stroke_rect(338, 184, 224, 62, C_GREEN_BD)
-    c.text(348, 192, "50_Sinteses: Viability Memo", C_TEXT, scale=1)
-    c.text(348, 208, "225k BRL fits 240k budget", C_GREEN, scale=1)
-    c.text(348, 224, "basis_refs: [quote@rev1]", C_MUTED, scale=1)
+    c.fill_rect(336, 212, 228, 110, C_BANNER_OK)
+    c.stroke_rect(336, 212, 228, 110, C_GREEN_BD)
+    c.text(348, 224, "APPROVED V1", C_GREEN, scale=2, pitch=13)
+    c.text(348, 254, '"Fits 240k budget"', C_TEXT, scale=1)
+    c.text(348, 276, '"Meets 99.9% SLA"', C_TEXT2, scale=1)
+    c.text(348, 298, f"Active nodes: {data['active_before']} / {data['total_records']}", C_GREEN, scale=1)
 
-    c.fill_rect(338, 256, 224, 62, C_PANEL_ALT)
-    c.stroke_rect(338, 256, 224, 62, C_GREEN_BD)
-    c.text(348, 264, "10_Entidades: Vendor Plan", C_TEXT, scale=1)
-    c.text(348, 280, "+ Decision + GPU Project", C_TEXT2, scale=1)
-    c.text(348, 296, "origin_refs: [quote@rev1]", C_MUTED, scale=1)
+    c.badge(338, 340, "VALIDITY: CURRENT", C_GREEN, C_GREEN_BG, C_GREEN_BD)
 
-    c.text(338, 330, f"Active nodes: {data['active_before']} / {data['total_records']}", C_GREEN, scale=1)
-    c.badge(338, 354, "VALIDITY: CURRENT", C_GREEN, C_GREEN_BG, C_GREEN_BD)
+    # Arrow 2 -> 3
+    c.arrow_right(584, 618, 246, C_GREEN)
+    c.text(586, 222, "hash", C_PURPLE, scale=1)
+    c.text(593, 256, "v1", C_GREEN, scale=1)
 
-    # Arrow 2 -> 3 (x=576..624, 48px gap)
-    c.arrow_right(580, 620, 240, C_GREEN)
-    c.text(586, 218, "hash", C_PURPLE, scale=1)
-    c.text(593, 248, "v1", C_GREEN, scale=1)
+    # Card 3: Claim Receipt
+    c.rounded_card(622, 110, 258, 272, C_PANEL, C_PURPLE, accent_top=C_PURPLE)
+    c.text(638, 126, "3. ZERO-LLM PROOF", C_PURPLE, scale=1)
+    c.badge(790, 121, "VERIFIED", C_GREEN, C_GREEN_BG, C_GREEN_BD)
+    c.text(638, 152, "Claim Receipt", C_TEXT, scale=2, pitch=13)
+    c.text(638, 178, "RFC-6901 Math Check", C_MUTED, scale=1)
+    c.hline(638, 864, 198, C_BORDER, 1)
 
-    # Card 3: lab-assurance-2 Receipt
-    c.rounded_card(624, 102, 258, 286, C_PANEL, C_PURPLE, accent_top=C_PURPLE)
-    c.text(638, 114, "lab-assurance-2", C_PURPLE, scale=1)
-    c.badge(794, 110, "VERIFIED", C_GREEN, C_GREEN_BG, C_GREEN_BD)
-    c.text(638, 136, "Claim Receipt", C_TEXT, scale=2, pitch=13)
-    c.text(638, 158, "Zero-LLM RFC-6901 Proof", C_MUTED, scale=1)
-    c.hline(638, 868, 174, C_BORDER, 1)
+    c.fill_rect(636, 212, 230, 110, C_TERM)
+    c.stroke_rect(636, 212, 230, 110, C_BORDER)
+    c.text(648, 224, "3/3 VERIFIED", C_GREEN, scale=2, pitch=13)
+    c.text(648, 254, "[OK] sum = 225,000", C_TEXT, scale=1)
+    c.text(648, 276, "[OK] sla = 99.95%", C_TEXT, scale=1)
+    c.text(648, 298, "Extra LLM Calls: 0", C_CYAN, scale=1)
 
-    c.text(638, 184, f"rcpt: {data['receipt_id'][:16]}...", C_PURPLE, scale=1)
-    c.fill_rect(636, 204, 234, 134, C_TERM)
-    c.stroke_rect(636, 204, 234, 134, C_BORDER)
-    c.text(646, 214, "[OK] sum(capex+opex)", C_GREEN, scale=1)
-    c.text(660, 228, "= 225000 BRL", C_TEXT, scale=1)
-    c.text(646, 248, "[OK] field(/sla_bps)", C_GREEN, scale=1)
-    c.text(660, 262, "= 9995 (99.95%)", C_TEXT, scale=1)
-    c.text(646, 282, "[OK] chain(requires)", C_GREEN, scale=1)
-    c.text(660, 296, "gpu -> link -> matrix", C_TEXT, scale=1)
-    c.text(646, 318, "LLM Calls Used: 0", C_CYAN, scale=1)
+    c.badge(638, 340, "RECEIPT: VERIFIED", C_GREEN, C_GREEN_BG, C_GREEN_BD)
 
-    c.badge(638, 354, "CLAIMS: 3/3 VERIFIED", C_GREEN, C_GREEN_BG, C_GREEN_BD)
-
-    # Bottom narrative banner
-    c.rounded_card(22, 402, 856, 48, C_BANNER_OK, C_GREEN_BD)
-    c.text(38, 412, "BASELINE STATE: Every derived memo, decision, and cryptographic receipt pins quote@rev1.", C_GREEN, scale=1)
-    c.text(38, 428, "Hybrid recall('NebulaCloud') returns the Viability Memo cleanly (excluded_stale = 0).", C_TEXT2, scale=1)
+    # Clean bottom takeaway
+    c.rounded_card(20, 396, 860, 54, C_BANNER_OK, C_GREEN_BD)
+    c.text(38, 415, "ALL CLEAR: Summary & cryptographic receipt pin Rev 1 (excluded_stale = 0).", C_GREEN, scale=1)
     return c
 
 
 def _render_frame_2(data: dict[str, Any]) -> Canvas:
-    """Frame 2: Premise Change — rectify_source Rev 1 -> Rev 2 + Real Unified Diff."""
+    """Frame 2 (7.5s): Source Price & SLA Change (Rev 1 -> Rev 2) — bold, instant diff."""
     c = Canvas(WIDTH, HEIGHT, C_BG)
     _draw_chrome(c, 1, data, stale_now=False)
 
-    c.text(22, 68, "STEP 2 / 4  -  PREMISE CHANGE: rectify_source(REV 1 -> REV 2)", C_CYAN, scale=2, pitch=13)
+    c.text(20, 76, "STEP 2 OF 4:  VENDOR CHANGES PRICE & SLA", C_CYAN, scale=2, pitch=13)
 
-    # Left Column: Immutable Revision Chain
-    c.rounded_card(22, 102, 396, 286, C_PANEL, C_CYAN_BD, accent_top=C_CYAN)
-    c.text(38, 116, "IMMUTABLE REVISION CHAIN (30_Fontes)", C_CYAN, scale=1)
-    c.text(38, 134, "History is archived, never erased", C_MUTED, scale=1)
+    # Left Card: Immutable History
+    c.rounded_card(20, 110, 392, 272, C_PANEL, C_CYAN_BD, accent_top=C_CYAN)
+    c.text(38, 126, "IMMUTABLE REVISION HISTORY", C_CYAN, scale=1)
+    c.text(38, 146, "Old revision archived, never lost", C_MUTED, scale=1)
 
-    # Rev 1 Archived box
-    c.fill_rect(38, 156, 364, 72, C_PANEL_ALT)
-    c.stroke_rect(38, 156, 364, 72, C_BORDER)
-    c.text(50, 166, "REV 1  -  NebulaCloud #NC-2026-09", C_TEXT2, scale=1)
-    c.badge(322, 162, "ARCHIVED", C_MUTED, C_SURFACE, C_BORDER)
-    c.text(50, 188, f"sha256: {data['rev1_sha256'][:24]}...", C_MUTED, scale=1)
-    c.text(50, 206, "path: estado/revisoes/<id>/1.md (intact)", C_DIM, scale=1)
+    c.fill_rect(38, 170, 356, 66, C_PANEL_ALT)
+    c.stroke_rect(38, 170, 356, 66, C_BORDER)
+    c.text(52, 182, "REV 1  (ARCHIVED)", C_TEXT2, scale=2, pitch=13)
+    c.text(52, 212, f"SHA: {data['rev1_sha256'][:16]}...  (kept on disk)", C_MUTED, scale=1)
 
-    # Down arrow with operation call
-    c.arrow_down(220, 232, 272, C_CYAN)
-    c.text(236, 240, "rectify_source(", C_CYAN, scale=1)
-    c.text(236, 254, "  expected_revision=1)", C_CYAN, scale=1)
+    c.arrow_down(216, 240, 278, C_CYAN)
+    c.text(232, 253, "rectify_source()", C_CYAN, scale=1)
 
-    # Rev 2 Active box
-    c.fill_rect(38, 276, 364, 96, C_CYAN_BG)
-    c.stroke_rect(38, 276, 364, 96, C_CYAN)
-    c.text(50, 286, "REV 2  -  NebulaCloud #NC-2026-09", C_TEXT, scale=1)
-    c.badge(328, 282, "CURRENT", C_CYAN, C_PANEL, C_CYAN)
-    c.text(50, 308, f"sha256: {data['rev2_sha256'][:24]}...", C_CYAN, scale=1)
-    c.text(50, 326, "Reason: Vendor raised OpEx (+36k BRL)", C_AMBER, scale=1)
-    c.text(50, 344, "Year-1 total now 261,000 BRL (>240k cap!)", C_RED, scale=1)
+    c.fill_rect(38, 282, 356, 82, C_CYAN_BG)
+    c.stroke_rect(38, 282, 356, 82, C_CYAN)
+    c.text(52, 294, "REV 2  (CURRENT)", C_TEXT, scale=2, pitch=13)
+    c.text(52, 324, f"SHA: {data['rev2_sha256'][:16]}...", C_CYAN, scale=1)
+    c.text(52, 344, "Vendor addendum: higher cost, lower SLA", C_AMBER, scale=1)
 
-    # Right Column: Live Unified Diff Terminal
-    c.rounded_card(436, 102, 442, 286, C_TERM, C_BORDER, accent_top=C_AMBER)
-    c.fill_rect(438, 106, 438, 26, C_PANEL_ALT)
-    c.text(452, 114, "LIVE UNIFIED DIFF  (revisao_1 -> revisao_2)", C_AMBER, scale=1)
+    # Right Card: Big Readable Diff
+    c.rounded_card(430, 110, 450, 272, C_TERM, C_AMBER_BD, accent_top=C_AMBER)
+    c.text(448, 126, "WHAT CHANGED IN REV 2", C_AMBER, scale=1)
+    c.badge(778, 121, "DIFF v1->v2", C_AMBER, C_AMBER_BG, C_AMBER_BD)
+    c.hline(448, 862, 148, C_BORDER, 1)
 
-    c.text(452, 144, "--- revisao_1  (NebulaCloud #NC-2026-09)", C_RED, scale=1)
-    c.text(452, 160, "+++ revisao_2  (NebulaCloud #NC-2026-09)", C_GREEN, scale=1)
-    c.text(452, 178, "@@ -4,5 +4,5 @@", C_CYAN, scale=1)
+    # Price jump highlight
+    c.text(448, 160, "YEAR-1 TOTAL COST:", C_MUTED, scale=1)
+    c.fill_rect(448, 178, 414, 32, C_DIFF_DEL)
+    c.text(460, 185, "- 225,000 BRL  (Rev 1)", C_RED, scale=2, pitch=13)
+    c.fill_rect(448, 214, 414, 32, C_DIFF_ADD)
+    c.text(460, 221, "+ 261,000 BRL  (OVER CAP!)", C_AMBER, scale=2, pitch=13)
 
-    # Render real captured diff lines
-    dy = 198
-    for line in data["diff_lines"][:8]:
-        is_del = line.startswith("-")
-        bg = C_DIFF_DEL if is_del else C_DIFF_ADD
-        fg = C_RED if is_del else C_GREEN
-        c.fill_rect(448, dy - 3, 418, 20, bg)
-        c.text(456, dy + 2, line[:54], fg, scale=1)
-        dy += 22
+    # SLA drop highlight
+    c.text(448, 260, "GUARANTEED SLA:", C_MUTED, scale=1)
+    c.fill_rect(448, 278, 414, 32, C_DIFF_DEL)
+    c.text(460, 285, "- 99.95% SLA   (Rev 1)", C_RED, scale=2, pitch=13)
+    c.fill_rect(448, 314, 414, 32, C_DIFF_ADD)
+    c.text(460, 321, "+ 99.50% SLA   (BREACH!)", C_AMBER, scale=2, pitch=13)
 
-    # Impact callout inside terminal
-    c.hline(452, 864, 344, C_BORDER, 1)
-    c.text(452, 354, "New Year-1 Total: 45,000 + 216,000 = 261,000 BRL", C_AMBER, scale=1)
-    c.text(452, 370, "Violates Carlos budget cap (240,000) & SLA (99.9%)", C_RED, scale=1)
+    c.text(448, 358, "Budget limit was 240,000 BRL -> Rev 1 summary is now FALSE.", C_RED, scale=1)
 
-    # Bottom banner
-    c.rounded_card(22, 402, 856, 48, C_PANEL_ALT, C_CYAN_BD)
-    c.text(38, 412, "ATOMIC WRITE COMMITTED: OS file lock + SQLite synchronous=FULL + SHA-256 verified.", C_CYAN, scale=1)
-    c.text(38, 428, "Every downstream record pinned to Rev 1 now has a revision mismatch -> cascade starts.", C_TEXT2, scale=1)
+    # Bottom takeaway
+    c.rounded_card(20, 396, 860, 54, C_PANEL_ALT, C_CYAN_BD)
+    c.text(38, 415, "ATOMIC WRITE: Quote moves Rev 1 -> Rev 2. Every Rev 1 dependency is now mismatched.", C_CYAN, scale=1)
     return c
 
 
 def _render_frame_3(data: dict[str, Any]) -> Canvas:
-    """Frame 3: Instant Stale-on-Write Cascade (SUSPENDED + STALE)."""
+    """Frame 3 (7.5s): Instant Stale-on-Write Cascade — green flips to amber/red."""
     c = Canvas(WIDTH, HEIGHT, C_BG)
     _draw_chrome(c, 2, data, stale_now=True)
 
-    c.text(22, 68, "STEP 3 / 4  -  INSTANT STALE-ON-WRITE CASCADE TRIGGERED", C_AMBER, scale=2, pitch=13)
+    c.text(20, 76, "STEP 3 OF 4:  INSTANT STALE-ON-WRITE CASCADE", C_AMBER, scale=2, pitch=13)
 
-    # Card 1: Updated Primary Source (Rev 2) — identical geometry to Frame 1
-    c.rounded_card(18, 102, 258, 286, C_PANEL, C_CYAN_BD, accent_top=C_CYAN)
-    c.text(32, 114, "30_Fontes (UPDATED)", C_CYAN, scale=1)
-    c.badge(204, 110, "REV 2", C_CYAN, C_CYAN_BG, C_CYAN_BD)
-    c.text(32, 136, "NebulaCloud Quote", C_TEXT, scale=2, pitch=13)
-    c.text(32, 158, "Rectified Source Committed", C_MUTED, scale=1)
-    c.hline(32, 262, 174, C_BORDER, 1)
+    # Card 1: Source Updated (Rev 2)
+    c.rounded_card(20, 110, 258, 272, C_PANEL, C_CYAN_BD, accent_top=C_CYAN)
+    c.text(36, 126, "1. SOURCE UPDATED", C_CYAN, scale=1)
+    c.badge(206, 121, "REV 2", C_CYAN, C_CYAN_BG, C_CYAN_BD)
+    c.text(36, 152, "Vendor Quote", C_TEXT, scale=2, pitch=13)
+    c.text(36, 178, "New Revision Active", C_MUTED, scale=1)
+    c.hline(36, 262, 198, C_BORDER, 1)
 
-    c.text(32, 184, f"id:  {data['source_id'][:14]}...", C_TEXT2, scale=1)
-    c.text(32, 200, f"sha: {data['rev2_sha256'][:14]}...", C_AMBER, scale=1)
-    c.hline(32, 262, 218, C_BORDER, 1)
+    c.fill_rect(34, 212, 230, 110, C_TERM)
+    c.stroke_rect(34, 212, 230, 110, C_AMBER_BD)
+    c.text(46, 224, "261,000 BRL", C_RED, scale=2, pitch=13)
+    c.text(46, 252, "Exceeds 240k budget!", C_AMBER, scale=1)
+    c.text(46, 276, "SLA: 99.50%  |  42 ms", C_AMBER, scale=1)
+    c.text(46, 298, f"SHA: {data['rev2_sha256'][:12]}...", C_AMBER, scale=1)
 
-    c.fill_rect(30, 226, 234, 114, C_TERM)
-    c.stroke_rect(30, 226, 234, 114, C_AMBER_BD)
-    c.text(40, 236, 'capex_setup :  45,000 BRL', C_TEXT, scale=1)
-    c.text(40, 254, 'opex_anual  : 216,000 BRL !', C_AMBER, scale=1)
-    c.text(40, 272, 'year1_total : 261,000 BRL !', C_RED, scale=1)
-    c.text(40, 290, 'sla_bps     : 9950 (99.50%)', C_AMBER, scale=1)
-    c.text(40, 308, 'p99_latency : 42 ms', C_TEXT2, scale=1)
-    c.badge(32, 354, "REV 1 -> REV 2", C_CYAN, C_CYAN_BG, C_CYAN_BD)
+    c.badge(36, 340, "REV 1 -> REV 2", C_CYAN, C_CYAN_BG, C_CYAN_BD)
 
-    # Broken/Cascade Arrow 1 -> 2 (x=276..324, 48px gap)
-    c.arrow_right(280, 320, 240, C_AMBER)
-    c.text(280, 216, "v1!=v2", C_RED, scale=1)
-    c.text(293, 248, "!!", C_AMBER, scale=1)
+    # Arrow 1 -> 2 mismatch
+    c.arrow_right(284, 318, 246, C_AMBER)
+    c.text(280, 220, "v1!=v2", C_RED, scale=1)
+    c.text(293, 256, "!!", C_AMBER, scale=1)
 
-    # Card 2: Suspended Derived Knowledge (AMBER)
-    c.rounded_card(324, 102, 252, 286, C_PANEL, C_AMBER_BD, accent_top=C_AMBER)
-    c.text(338, 114, "BLAST RADIUS", C_AMBER, scale=1)
-    c.badge(482, 110, "SUSPENDED", C_AMBER, C_AMBER_BG, C_AMBER_BD)
-    c.text(338, 136, "Auto-Invalidated", C_AMBER, scale=2, pitch=13)
-    c.text(338, 158, "Status: needs_revalidation", C_MUTED, scale=1)
-    c.hline(338, 562, 174, C_BORDER, 1)
+    # Card 2: Suspended Derived Knowledge
+    c.rounded_card(322, 110, 256, 272, C_PANEL, C_AMBER_BD, accent_top=C_AMBER)
+    c.text(338, 126, "2. BLAST RADIUS", C_AMBER, scale=1)
+    c.badge(480, 121, "SUSPENDED", C_AMBER, C_AMBER_BG, C_AMBER_BD)
+    c.text(338, 152, "Auto-Suspended", C_AMBER, scale=2, pitch=13)
+    c.text(338, 178, "Status: needs_revalidation", C_MUTED, scale=1)
+    c.hline(338, 562, 198, C_BORDER, 1)
 
-    c.fill_rect(338, 184, 224, 62, C_AMBER_BG)
-    c.stroke_rect(338, 184, 224, 62, C_AMBER_BD)
-    c.text(348, 192, "[SUSPENDED] Viability Memo", C_AMBER, scale=1)
-    c.text(348, 208, "Pinned to superseded rev 1", C_TEXT2, scale=1)
-    c.text(348, 224, "Blocked from live retrieval", C_RED, scale=1)
+    c.fill_rect(336, 212, 228, 110, C_AMBER_BG)
+    c.stroke_rect(336, 212, 228, 110, C_AMBER_BD)
+    c.text(348, 224, f"{data['stale_after']} SUSPENDED", C_AMBER, scale=2, pitch=13)
+    c.text(348, 254, "Old Viability Memo", C_TEXT, scale=1)
+    c.text(348, 276, "+ Plans & Decisions", C_TEXT2, scale=1)
+    c.text(348, 298, "Hidden from agent search", C_RED, scale=1)
 
-    c.fill_rect(338, 256, 224, 62, C_AMBER_BG)
-    c.stroke_rect(338, 256, 224, 62, C_AMBER_BD)
-    c.text(348, 264, "[SUSPENDED] Vendor Plan", C_AMBER, scale=1)
-    c.text(348, 280, "+ Decision + GPU Project", C_TEXT2, scale=1)
-    c.text(348, 296, "Transitive lineage cascade", C_AMBER, scale=1)
+    c.badge(338, 340, f"STALE RECORDS: {data['stale_after']}", C_AMBER, C_AMBER_BG, C_AMBER_BD)
 
-    c.text(338, 330, f"Suspended: {data['stale_after']} derived records", C_AMBER, scale=1)
-    c.badge(338, 354, f"STALE RECORDS: {data['stale_after']}", C_AMBER, C_AMBER_BG, C_AMBER_BD)
+    # Arrow 2 -> 3 stale
+    c.arrow_right(584, 618, 246, C_RED)
+    c.text(583, 220, "stale", C_RED, scale=1)
+    c.text(596, 256, "X", C_RED, scale=1)
 
-    # Cascade Arrow 2 -> 3 (x=576..624, 48px gap)
-    c.arrow_right(580, 620, 240, C_RED)
-    c.text(583, 216, "stale", C_RED, scale=1)
-    c.text(596, 248, "X", C_RED, scale=1)
+    # Card 3: Stale Receipt
+    c.rounded_card(622, 110, 258, 272, C_PANEL, C_RED_BD, accent_top=C_RED)
+    c.text(638, 126, "3. ZERO-LLM PROOF", C_RED, scale=1)
+    c.badge(808, 121, "STALE", C_RED, C_RED_BG, C_RED_BD)
+    c.text(638, 152, "Receipt Stale", C_RED, scale=2, pitch=13)
+    c.text(638, 178, "Hash Anchor Invalidated", C_MUTED, scale=1)
+    c.hline(638, 864, 198, C_BORDER, 1)
 
-    # Card 3: Stale Receipt (RED)
-    c.rounded_card(624, 102, 258, 286, C_PANEL, C_RED_BD, accent_top=C_RED)
-    c.text(638, 114, "lab-assurance-2", C_RED, scale=1)
-    c.badge(812, 110, "STALE", C_RED, C_RED_BG, C_RED_BD)
-    c.text(638, 136, "Receipt Stale", C_RED, scale=2, pitch=13)
-    c.text(638, 158, "Manifest Anchor Mismatch", C_MUTED, scale=1)
-    c.hline(638, 868, 174, C_BORDER, 1)
+    c.fill_rect(636, 212, 230, 110, C_RED_BG)
+    c.stroke_rect(636, 212, 230, 110, C_RED_BD)
+    c.text(648, 224, "PROOF STALE", C_RED, scale=2, pitch=13)
+    c.text(648, 254, "[X] 225k sum outdated", C_TEXT, scale=1)
+    c.text(648, 276, "[X] 99.95% SLA outdated", C_TEXT, scale=1)
+    c.text(648, 298, "Extra LLM Calls: 0", C_CYAN, scale=1)
 
-    c.text(638, 184, f"rcpt: {data['receipt_id'][:16]}...", C_RED, scale=1)
-    c.fill_rect(636, 204, 234, 134, C_RED_BG)
-    c.stroke_rect(636, 204, 234, 134, C_RED_BD)
-    c.text(646, 214, "[X] sum = 225000 (STALE)", C_RED, scale=1)
-    c.text(660, 228, "source rev 1 != rev 2", C_TEXT2, scale=1)
-    c.text(646, 248, "[X] sla = 9995 (STALE)", C_RED, scale=1)
-    c.text(660, 262, "now 9950 in rev 2", C_TEXT2, scale=1)
-    c.text(646, 282, "[X] receipt re-check:", C_RED, scale=1)
-    c.text(660, 296, 'status == "stale"', C_AMBER, scale=1)
-    c.text(646, 318, "LLM Calls Used: 0", C_CYAN, scale=1)
+    c.badge(638, 340, "RECEIPT: STALE", C_RED, C_RED_BG, C_RED_BD)
 
-    c.badge(638, 354, "STATUS: STALE (0 LLM)", C_RED, C_RED_BG, C_RED_BD)
-
-    # Bottom banner
-    c.rounded_card(22, 402, 856, 48, C_BANNER_WARN, C_AMBER_BD)
+    # Bottom takeaway
+    c.rounded_card(20, 396, 860, 54, C_BANNER_WARN, C_AMBER_BD)
     c.text(
         38,
-        412,
-        f"CASCADE COMPLETE: {data['newly_suspended_count']} dependent records -> SUSPENDED, "
-        f"{data['stale_receipt_count']} cryptographic receipt -> STALE.",
+        415,
+        f"AUTO-CASCADE: {data['newly_suspended_count']} dependent records -> SUSPENDED, "
+        f"{data['stale_receipt_count']} receipt -> STALE. Zero LLM calls.",
         C_AMBER,
         scale=1,
     )
-    c.text(38, 428, "Zero manual cleanup. Zero extra LLM calls. Deterministic lineage graph invalidation.", C_TEXT2, scale=1)
     return c
 
 
 def _render_frame_4(data: dict[str, Any]) -> Canvas:
-    """Frame 4: Live Search Query — Baseline RAG Stale Leak vs. EMC Zero-Leak Recall."""
+    """Frame 4 (9.0s): Agent Search Comparison — Baseline RAG vs Epistemic Memory Core."""
     c = Canvas(WIDTH, HEIGHT, C_BG)
     _draw_chrome(c, 3, data, stale_now=True)
 
-    c.text(22, 68, "STEP 4 / 4  -  LIVE AGENT RECALL AFTER RECTIFICATION", C_GREEN, scale=2, pitch=13)
+    c.text(20, 76, "STEP 4 OF 4:  AGENT SEARCH AFTER CHANGE", C_GREEN, scale=2, pitch=13)
 
-    # Query bar across top
-    c.rounded_card(22, 98, 856, 36, C_TERM, C_CYAN_BD)
-    c.text(38, 111, 'AGENT QUERY >  recall_context("NebulaCloud", limit=10)', C_CYAN, scale=1)
-    c.badge(724, 107, f"excluded_stale = {data['excluded_stale_after']}", C_GREEN, C_GREEN_BG, C_GREEN_BD)
+    # Left Card: Baseline RAG (RED)
+    c.rounded_card(20, 112, 418, 270, C_PANEL, C_RED_BD, accent_top=C_RED)
+    c.text(38, 128, "ORDINARY RAG / VECTOR DB", C_RED, scale=2, pitch=13)
+    c.hline(38, 420, 156, C_BORDER, 1)
 
-    # Left Comparison Card: Baseline RAG (Red)
-    c.rounded_card(22, 148, 418, 240, C_PANEL, C_RED_BD, accent_top=C_RED)
-    c.text(38, 160, "BASELINE RAG", C_RED, scale=2, pitch=13)
-    c.text(38, 180, "Hybrid Vector Index (No Lineage)", C_MUTED, scale=1)
-    c.badge(334, 160, "STALE LEAK", C_RED, C_RED_BG, C_RED_BD)
-    c.hline(38, 424, 194, C_BORDER, 1)
+    c.fill_rect(38, 170, 382, 134, C_RED_BG)
+    c.stroke_rect(38, 170, 382, 134, C_RED_BD)
+    c.text(54, 184, "100% STALE LEAK", C_RED, scale=2, pitch=13)
+    c.text(54, 218, 'Returns old memo: "225k fits budget"', C_TEXT, scale=1)
+    c.text(54, 244, "Stale summaries filtered: 0", C_AMBER, scale=1)
+    c.text(54, 270, "Agent approves over-budget vendor!", C_RED, scale=1)
 
-    c.fill_rect(38, 202, 386, 112, C_RED_BG)
-    c.stroke_rect(38, 202, 386, 112, C_RED_BD)
-    c.text(50, 212, "[LEAKED] Top-1 Retrieved Chunk:", C_RED, scale=1)
-    c.text(50, 230, '  "Viability Memo NebulaCloud (Rev 1)"', C_TEXT, scale=1)
-    c.text(50, 248, '  "225,000 BRL fits 240k cap, SLA 99.95%"', C_AMBER, scale=1)
-    c.text(50, 270, "[LEAKED] Cached verification still 'valid'", C_RED, scale=1)
-    c.text(50, 290, "Result: Agent approves over-budget vendor!", C_TEXT, scale=1)
+    c.badge(38, 326, "OUTDATED ANSWER LEAKED", C_RED, C_RED_BG, C_RED_BD, scale=1)
+    c.text(38, 356, "No lineage tracking or revision pinning", C_MUTED, scale=1)
 
-    c.text(38, 328, "Stale Derived Docs Filtered : 0", C_RED, scale=1)
-    c.text(38, 346, "Revision-Pinned Lineage     : None", C_MUTED, scale=1)
-    c.badge(38, 362, "STALE LEAK RATE: 100%", C_RED, C_RED_BG, C_RED_BD)
+    # Right Card: Epistemic Memory Core (GREEN)
+    c.rounded_card(462, 112, 418, 270, C_PANEL, C_GREEN_BD, accent_top=C_GREEN)
+    c.text(480, 128, "EPISTEMIC MEMORY CORE", C_GREEN, scale=2, pitch=13)
+    c.hline(480, 862, 156, C_BORDER, 1)
 
-    # Right Comparison Card: Epistemic Memory Core (Emerald)
-    c.rounded_card(460, 148, 418, 240, C_PANEL, C_GREEN_BD, accent_top=C_GREEN)
-    c.text(476, 160, "EPISTEMIC CORE", C_GREEN, scale=2, pitch=13)
-    c.text(476, 180, "Epistemic Memory Core (ACID + Lineage)", C_MUTED, scale=1)
-    c.badge(756, 160, "0 STALE LEAKS", C_GREEN, C_GREEN_BG, C_GREEN_BD)
-    c.hline(476, 862, 194, C_BORDER, 1)
+    c.fill_rect(480, 170, 382, 134, C_BANNER_OK)
+    c.stroke_rect(480, 170, 382, 134, C_GREEN_BD)
+    c.text(496, 184, "0% STALE LEAK", C_GREEN, scale=2, pitch=13)
+    c.text(496, 218, f"Blocked {data['excluded_stale_after']} stale records (excluded_stale={data['excluded_stale_after']})", C_CYAN, scale=1)
+    c.text(496, 244, "Returns ONLY fresh Rev 2 (261k, 99.5%)", C_TEXT, scale=1)
+    c.text(496, 270, "Agent blocks bad quote automatically!", C_GREEN, scale=1)
 
-    c.fill_rect(476, 202, 386, 112, C_BANNER_OK)
-    c.stroke_rect(476, 202, 386, 112, C_GREEN_BD)
-    c.text(488, 212, "[FILTERED] Stale Rev 1 synthesis EXCLUDED", C_GREEN, scale=1)
-    c.text(488, 230, f"  excluded_stale      = {data['excluded_stale_after']}", C_CYAN, scale=1)
-    c.text(488, 248, "  synthesis_in_search = False", C_GREEN, scale=1)
-    c.text(488, 270, "[RETURNED] Current Primary Source (Rev 2):", C_TEXT, scale=1)
-    c.text(488, 290, "  OpEx 216k (261k total), SLA 99.50%", C_CYAN, scale=1)
+    c.badge(480, 326, "0 EXTRA LLM CALLS  |  MIT OPEN SOURCE", C_GREEN, C_GREEN_BG, C_GREEN_BD, scale=1)
+    c.text(480, 356, "MCP (46 tools) + Python SDK + xAI Grok Guardrail", C_MUTED, scale=1)
 
-    c.text(476, 328, f"Suspended Downstream Nodes  : {data['stale_after']}", C_GREEN, scale=1)
-    c.text(476, 346, f"Extra LLM Calls Required    : {data['extra_llm_calls']}", C_CYAN, scale=1)
-    c.badge(476, 362, "STALE LEAK RATE: 0.0%", C_GREEN, C_GREEN_BG, C_GREEN_BD)
-
-    # Bottom banner
-    c.rounded_card(22, 402, 856, 48, C_BANNER_OK, C_GREEN_BD)
-    c.text(38, 412, "GUARANTEE: Agents never consume stale conclusions after a source changes.", C_GREEN, scale=1)
-    c.text(38, 428, "Local-first SQLite + Obsidian Markdown  |  MCP + Python SDK + REST Gateway  |  0 extra LLM calls.", C_TEXT2, scale=1)
+    # Bottom takeaway
+    c.rounded_card(20, 396, 860, 54, C_BANNER_OK, C_GREEN_BD)
+    c.text(38, 415, "RESULT: When a source changes, stale conclusions vanish from agent recall immediately.", C_GREEN, scale=1)
     return c
 
 
@@ -1046,10 +996,8 @@ def _render_frame_4(data: dict[str, Any]) -> Canvas:
 
 def render_animated_svg(data: dict[str, Any]) -> str:
     esc = html.escape
-    src_short = esc(data["source_id"][:14])
-    r1_sha = esc(data["rev1_sha256"][:16])
-    r2_sha = esc(data["rev2_sha256"][:16])
-    rcpt_short = esc(data["receipt_id"][:16])
+    r1_sha = esc(data["rev1_sha256"][:14])
+    r2_sha = esc(data["rev2_sha256"][:14])
     total_rec = data["total_records"]
     active_before = data["active_before"]
     stale_after = data["stale_after"]
@@ -1057,355 +1005,177 @@ def render_animated_svg(data: dict[str, Any]) -> str:
     stale_rcpt = data["stale_receipt_count"]
     excl_after = data["excluded_stale_after"]
 
-    diff_svg_rows: list[str] = []
-    dy = 200
-    for line in data["diff_lines"][:8]:
-        is_del = line.startswith("-")
-        bg = "#381016" if is_del else "#0c2d21"
-        fg = "#f87171" if is_del else "#34d399"
-        diff_svg_rows.append(
-            f'      <rect x="448" y="{dy - 12}" width="418" height="20" rx="3" fill="{bg}"/>\n'
-            f'      <text x="456" y="{dy + 2}" class="mono" fill="{fg}">{esc(line[:56])}</text>'
-        )
-        dy += 22
-    diff_block = "\n".join(diff_svg_rows)
-
     return f'''<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-label="Epistemic Memory Core Stale-on-Write Cascade Demo">
   <title>Epistemic Memory Core — Live Stale-on-Write Cascade Demo</title>
   <style>
     .bg {{ fill: #070d19; }}
-    .panel {{ fill: #0f172a; stroke: #263554; stroke-width: 1.5; }}
-    .panel-alt {{ fill: #162238; stroke: #263554; stroke-width: 1; }}
     .term {{ fill: #0b1220; stroke: #263554; stroke-width: 1; }}
     .h1 {{ font: 700 18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }}
-    .h2 {{ font: 700 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }}
-    .title {{ font: 700 14px system-ui, -apple-system, "Segoe UI", sans-serif; }}
-    .body {{ font: 500 12px system-ui, -apple-system, "Segoe UI", sans-serif; }}
-    .mono {{ font: 500 11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }}
-    .badge-txt {{ font: 700 10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }}
-    .f1 {{ animation: show1 12.8s infinite; }}
-    .f2 {{ animation: show2 12.8s infinite; opacity: 0; }}
-    .f3 {{ animation: show3 12.8s infinite; opacity: 0; }}
-    .f4 {{ animation: show4 12.8s infinite; opacity: 0; }}
-    @keyframes show1 {{ 0%, 21% {{ opacity: 1; }} 22%, 100% {{ opacity: 0; }} }}
-    @keyframes show2 {{ 0%, 21% {{ opacity: 0; }} 22%, 45% {{ opacity: 1; }} 46%, 100% {{ opacity: 0; }} }}
-    @keyframes show3 {{ 0%, 45% {{ opacity: 0; }} 46%, 70% {{ opacity: 1; }} 71%, 100% {{ opacity: 0; }} }}
+    .h2 {{ font: 700 17px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }}
+    .big {{ font: 700 22px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }}
+    .mono {{ font: 500 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }}
+    .badge-txt {{ font: 700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }}
+    .f1 {{ animation: show1 31s infinite; }}
+    .f2 {{ animation: show2 31s infinite; opacity: 0; }}
+    .f3 {{ animation: show3 31s infinite; opacity: 0; }}
+    .f4 {{ animation: show4 31s infinite; opacity: 0; }}
+    @keyframes show1 {{ 0%, 22% {{ opacity: 1; }} 23%, 100% {{ opacity: 0; }} }}
+    @keyframes show2 {{ 0%, 22% {{ opacity: 0; }} 23%, 46% {{ opacity: 1; }} 47%, 100% {{ opacity: 0; }} }}
+    @keyframes show3 {{ 0%, 46% {{ opacity: 0; }} 47%, 70% {{ opacity: 1; }} 71%, 100% {{ opacity: 0; }} }}
     @keyframes show4 {{ 0%, 70% {{ opacity: 0; }} 71%, 99% {{ opacity: 1; }} 100% {{ opacity: 0; }} }}
   </style>
 
   <rect width="900" height="500" class="bg"/>
 
   <!-- Shared Top Bar -->
-  <rect x="0" y="0" width="900" height="54" fill="#0f172a"/>
-  <line x1="0" y1="54" x2="900" y2="54" stroke="#263554" stroke-width="2"/>
-  <text x="18" y="25" class="h1" fill="#38bdf8">EPISTEMIC MEMORY CORE</text>
-  <text x="18" y="43" class="mono" fill="#94a3b8">Live Stale-on-Write Cascade  |  Scenario: engenharia_cotacao</text>
+  <rect x="0" y="0" width="900" height="56" fill="#0f172a"/>
+  <line x1="0" y1="56" x2="900" y2="56" stroke="#263554" stroke-width="2"/>
+  <text x="20" y="27" class="h1" fill="#38bdf8">EPISTEMIC MEMORY CORE</text>
+  <text x="20" y="45" class="mono" fill="#94a3b8">Stale-on-Write Demo  |  4 steps (7-9s each)</text>
 
-  <!-- Shared Footer Base -->
+  <!-- Shared Footer -->
   <rect x="0" y="466" width="900" height="34" fill="#0f172a"/>
   <line x1="0" y1="466" x2="900" y2="466" stroke="#263554" stroke-width="1"/>
-  <text x="882" y="487" text-anchor="end" class="mono" fill="#94a3b8">SHA-256 + RFC-6901 + SQLite ACID</text>
+  <text x="880" y="487" text-anchor="end" class="mono" fill="#94a3b8">SQLite ACID + SHA-256 + RFC-6901</text>
 
-  <!-- FRAME 1: VERIFIED BASELINE -->
+  <!-- FRAME 1: BASELINE -->
   <g class="f1">
-    <rect x="520" y="16" width="84" height="22" rx="5" fill="#083a2c" stroke="#10b981"/>
-    <text x="562" y="31" text-anchor="middle" class="badge-txt" fill="#34d399">1 BASELINE</text>
-    <rect x="612" y="16" width="82" height="22" rx="5" fill="#070d19" stroke="#263554"/>
-    <text x="653" y="31" text-anchor="middle" class="badge-txt" fill="#64748b">2 RECTIFY</text>
-    <rect x="702" y="16" width="84" height="22" rx="5" fill="#070d19" stroke="#263554"/>
-    <text x="744" y="31" text-anchor="middle" class="badge-txt" fill="#64748b">3 CASCADE</text>
-    <rect x="794" y="16" width="82" height="22" rx="5" fill="#070d19" stroke="#263554"/>
-    <text x="835" y="31" text-anchor="middle" class="badge-txt" fill="#64748b">4 RECALL</text>
+    <rect x="20" y="62" width="212" height="4" fill="#34d399"/>
+    <rect x="236" y="62" width="212" height="4" fill="#1e293b"/>
+    <rect x="452" y="62" width="212" height="4" fill="#1e293b"/>
+    <rect x="668" y="62" width="212" height="4" fill="#1e293b"/>
+    <text x="20" y="92" class="h2" fill="#34d399">STEP 1 OF 4:  REV 1 SAVED &amp; VERIFIED</text>
 
-    <text x="22" y="82" class="h2" fill="#34d399">STEP 1 / 4  —  VERIFIED KNOWLEDGE GRAPH (REV 1 ACTIVE)</text>
+    <rect x="20" y="110" width="258" height="272" rx="8" fill="#0f172a" stroke="#0284c7" stroke-width="1.8"/>
+    <text x="36" y="135" class="badge-txt" fill="#38bdf8">1. PRIMARY SOURCE (REV 1)</text>
+    <text x="36" y="168" class="h2" fill="#f1f5f9">Vendor Quote</text>
+    <rect x="34" y="212" width="230" height="110" rx="6" class="term"/>
+    <text x="46" y="242" class="big" fill="#34d399">225,000 BRL</text>
+    <text x="46" y="268" class="mono" fill="#cbd5e1">SLA: 99.95% | 38 ms</text>
+    <text x="46" y="294" class="mono" fill="#38bdf8">SHA: {r1_sha}...</text>
+    <text x="36" y="356" class="badge-txt" fill="#34d399">STATUS: ACTIVE</text>
 
-    <!-- Card 1: Source -->
-    <rect x="22" y="100" width="266" height="288" rx="8" fill="#0f172a" stroke="#0284c7" stroke-width="1.8"/>
-    <rect x="22" y="100" width="266" height="4" rx="2" fill="#38bdf8"/>
-    <text x="36" y="122" class="badge-txt" fill="#38bdf8">30_Fontes (PRIMARY)</text>
-    <rect x="218" y="108" width="56" height="19" rx="4" fill="#0c3552" stroke="#0284c7"/>
-    <text x="246" y="121" text-anchor="middle" class="badge-txt" fill="#38bdf8">REV 1</text>
-    <text x="36" y="148" class="h2" fill="#f1f5f9">NebulaCloud Quote</text>
-    <text x="36" y="166" class="mono" fill="#94a3b8">#NC-2026-09 (JSON Source)</text>
-    <line x1="36" y1="176" x2="274" y2="176" stroke="#263554"/>
-    <text x="36" y="193" class="mono" fill="#cbd5e1">id:  {src_short}...</text>
-    <text x="36" y="210" class="mono" fill="#38bdf8">sha: {r1_sha}...</text>
-    <rect x="36" y="224" width="238" height="114" rx="6" class="term"/>
-    <text x="46" y="244" class="mono" fill="#f1f5f9">capex_setup :  45,000 BRL</text>
-    <text x="46" y="263" class="mono" fill="#34d399">opex_anual  : 180,000 BRL</text>
-    <text x="46" y="282" class="mono" fill="#34d399">year1_total : 225,000 BRL</text>
-    <text x="46" y="301" class="mono" fill="#f1f5f9">sla_bps     : 9995 (99.95%)</text>
-    <text x="46" y="320" class="mono" fill="#cbd5e1">p99_latency : 38 ms (&lt;45ms)</text>
-    <rect x="36" y="352" width="124" height="22" rx="5" fill="#083a2c" stroke="#10b981"/>
-    <text x="98" y="367" text-anchor="middle" class="badge-txt" fill="#34d399">STATUS: ACTIVE</text>
+    <rect x="322" y="110" width="256" height="272" rx="8" fill="#0f172a" stroke="#10b981" stroke-width="1.8"/>
+    <text x="338" y="135" class="badge-txt" fill="#34d399">2. DERIVED MEMORY (ACTIVE)</text>
+    <text x="338" y="168" class="h2" fill="#f1f5f9">Agent Summary</text>
+    <rect x="336" y="212" width="228" height="110" rx="6" fill="#0b2a22" stroke="#10b981"/>
+    <text x="348" y="242" class="big" fill="#34d399">APPROVED V1</text>
+    <text x="348" y="268" class="mono" fill="#f1f5f9">&quot;Fits 240k budget&quot;</text>
+    <text x="348" y="294" class="mono" fill="#34d399">Active: {active_before} / {total_rec}</text>
+    <text x="338" y="356" class="badge-txt" fill="#34d399">VALIDITY: CURRENT</text>
 
-    <!-- Arrow 1->2 -->
-    <line x1="292" y1="242" x2="322" y2="242" stroke="#34d399" stroke-width="2.5"/>
-    <polygon points="328,242 318,236 318,248" fill="#34d399"/>
-    <text x="309" y="230" text-anchor="middle" class="badge-txt" fill="#34d399">v1</text>
+    <rect x="622" y="110" width="258" height="272" rx="8" fill="#0f172a" stroke="#c084fc" stroke-width="1.8"/>
+    <text x="638" y="135" class="badge-txt" fill="#c084fc">3. ZERO-LLM PROOF</text>
+    <text x="638" y="168" class="h2" fill="#f1f5f9">Claim Receipt</text>
+    <rect x="636" y="212" width="230" height="110" rx="6" class="term"/>
+    <text x="648" y="242" class="big" fill="#34d399">3/3 VERIFIED</text>
+    <text x="648" y="268" class="mono" fill="#f1f5f9">sum=225k | sla=99.95%</text>
+    <text x="648" y="294" class="mono" fill="#38bdf8">Extra LLM Calls: 0</text>
+    <text x="638" y="356" class="badge-txt" fill="#34d399">RECEIPT: VERIFIED</text>
 
-    <!-- Card 2: Derived -->
-    <rect x="330" y="100" width="260" height="288" rx="8" fill="#0f172a" stroke="#10b981" stroke-width="1.8"/>
-    <rect x="330" y="100" width="260" height="4" rx="2" fill="#34d399"/>
-    <text x="344" y="122" class="badge-txt" fill="#34d399">DERIVED KNOWLEDGE</text>
-    <rect x="514" y="108" width="62" height="19" rx="4" fill="#083a2c" stroke="#10b981"/>
-    <text x="545" y="121" text-anchor="middle" class="badge-txt" fill="#34d399">ACTIVE</text>
-    <text x="344" y="148" class="h2" fill="#f1f5f9">Viability &amp; Plans</text>
-    <text x="344" y="166" class="mono" fill="#94a3b8">Version-Pinned via RevRef</text>
-    <line x1="344" y1="176" x2="576" y2="176" stroke="#263554"/>
-    <rect x="344" y="186" width="232" height="62" rx="6" fill="#162238" stroke="#10b981"/>
-    <text x="354" y="203" class="mono" fill="#f1f5f9">50_Sinteses: Viability Memo</text>
-    <text x="354" y="220" class="mono" fill="#34d399">225k BRL fits 240k budget</text>
-    <text x="354" y="237" class="mono" fill="#94a3b8">basis_refs: [quote@rev1]</text>
-    <rect x="344" y="258" width="232" height="62" rx="6" fill="#162238" stroke="#10b981"/>
-    <text x="354" y="275" class="mono" fill="#f1f5f9">10_Entidades: Vendor Decision</text>
-    <text x="354" y="292" class="mono" fill="#cbd5e1">+ Analysis + GPU Project</text>
-    <text x="354" y="309" class="mono" fill="#94a3b8">origin_refs: [quote@rev1]</text>
-    <text x="344" y="340" class="mono" fill="#34d399">Active nodes: {active_before} / {total_rec}</text>
-    <rect x="344" y="352" width="144" height="22" rx="5" fill="#083a2c" stroke="#10b981"/>
-    <text x="416" y="367" text-anchor="middle" class="badge-txt" fill="#34d399">VALIDITY: CURRENT</text>
-
-    <!-- Arrow 2->3 -->
-    <line x1="594" y1="242" x2="622" y2="242" stroke="#34d399" stroke-width="2.5"/>
-    <polygon points="628,242 618,236 618,248" fill="#34d399"/>
-    <text x="610" y="230" text-anchor="middle" class="badge-txt" fill="#c084fc">sha</text>
-
-    <!-- Card 3: Receipt -->
-    <rect x="630" y="100" width="248" height="288" rx="8" fill="#0f172a" stroke="#c084fc" stroke-width="1.8"/>
-    <rect x="630" y="100" width="248" height="4" rx="2" fill="#c084fc"/>
-    <text x="644" y="122" class="badge-txt" fill="#c084fc">lab-assurance-2</text>
-    <rect x="790" y="108" width="74" height="19" rx="4" fill="#083a2c" stroke="#10b981"/>
-    <text x="827" y="121" text-anchor="middle" class="badge-txt" fill="#34d399">VERIFIED</text>
-    <text x="644" y="148" class="h2" fill="#f1f5f9">Claim Receipt</text>
-    <text x="644" y="166" class="mono" fill="#94a3b8">Zero-LLM RFC-6901 Proof</text>
-    <line x1="644" y1="176" x2="864" y2="176" stroke="#263554"/>
-    <text x="644" y="193" class="mono" fill="#c084fc">rcpt: {rcpt_short}...</text>
-    <rect x="644" y="204" width="220" height="134" rx="6" class="term"/>
-    <text x="654" y="223" class="mono" fill="#34d399">[OK] sum(capex+opex)</text>
-    <text x="668" y="239" class="mono" fill="#f1f5f9">= 225000 BRL</text>
-    <text x="654" y="259" class="mono" fill="#34d399">[OK] field(/sla_bps)</text>
-    <text x="668" y="275" class="mono" fill="#f1f5f9">= 9995 (99.95%)</text>
-    <text x="654" y="295" class="mono" fill="#34d399">[OK] chain(requires)</text>
-    <text x="668" y="311" class="mono" fill="#f1f5f9">gpu -&gt; link -&gt; matrix</text>
-    <text x="654" y="330" class="mono" fill="#38bdf8">Extra LLM Calls: 0</text>
-    <rect x="644" y="352" width="160" height="22" rx="5" fill="#083a2c" stroke="#10b981"/>
-    <text x="724" y="367" text-anchor="middle" class="badge-txt" fill="#34d399">CLAIMS: 3/3 VERIFIED</text>
-
-    <!-- Banner -->
-    <rect x="22" y="402" width="856" height="50" rx="8" fill="#0b2a22" stroke="#10b981"/>
-    <text x="38" y="423" class="mono" fill="#34d399">BASELINE STATE: Every derived memo, decision, and cryptographic receipt pins quote@rev1.</text>
-    <text x="38" y="441" class="mono" fill="#cbd5e1">Hybrid recall("NebulaCloud") returns the Viability Memo cleanly (excluded_stale = 0).</text>
-    <text x="18" y="487" class="mono" fill="#34d399">Records: {total_rec}  |  Suspended: 0  |  Receipt: VERIFIED  |  Extra LLM Calls: 0</text>
+    <rect x="20" y="396" width="860" height="54" rx="8" fill="#0b2a22" stroke="#10b981"/>
+    <text x="38" y="428" class="mono" fill="#34d399">ALL CLEAR: Summary &amp; cryptographic receipt pin Rev 1 (excluded_stale = 0).</text>
+    <text x="20" y="487" class="mono" fill="#34d399">Records: {total_rec}  |  Suspended: 0  |  Receipt: VERIFIED  |  Extra LLM Calls: 0</text>
   </g>
 
-  <!-- FRAME 2: RECTIFY REV 1 -> REV 2 -->
+  <!-- FRAME 2: CHANGE -->
   <g class="f2">
-    <rect x="520" y="16" width="84" height="22" rx="5" fill="#1e293b" stroke="#263554"/>
-    <text x="562" y="31" text-anchor="middle" class="badge-txt" fill="#cbd5e1">1 BASELINE</text>
-    <rect x="612" y="16" width="82" height="22" rx="5" fill="#0c3552" stroke="#0284c7"/>
-    <text x="653" y="31" text-anchor="middle" class="badge-txt" fill="#38bdf8">2 RECTIFY</text>
-    <rect x="702" y="16" width="84" height="22" rx="5" fill="#070d19" stroke="#263554"/>
-    <text x="744" y="31" text-anchor="middle" class="badge-txt" fill="#64748b">3 CASCADE</text>
-    <rect x="794" y="16" width="82" height="22" rx="5" fill="#070d19" stroke="#263554"/>
-    <text x="835" y="31" text-anchor="middle" class="badge-txt" fill="#64748b">4 RECALL</text>
+    <rect x="20" y="62" width="212" height="4" fill="#cbd5e1"/>
+    <rect x="236" y="62" width="212" height="4" fill="#38bdf8"/>
+    <rect x="452" y="62" width="212" height="4" fill="#1e293b"/>
+    <rect x="668" y="62" width="212" height="4" fill="#1e293b"/>
+    <text x="20" y="92" class="h2" fill="#38bdf8">STEP 2 OF 4:  VENDOR CHANGES PRICE &amp; SLA</text>
 
-    <text x="22" y="82" class="h2" fill="#38bdf8">STEP 2 / 4  —  PREMISE CHANGE: rectify_source(REV 1 -&gt; REV 2)</text>
+    <rect x="20" y="110" width="392" height="272" rx="8" fill="#0f172a" stroke="#0284c7" stroke-width="1.8"/>
+    <text x="38" y="136" class="badge-txt" fill="#38bdf8">IMMUTABLE REVISION HISTORY</text>
+    <rect x="38" y="170" width="356" height="66" rx="6" fill="#162238" stroke="#263554"/>
+    <text x="52" y="200" class="h2" fill="#cbd5e1">REV 1 (ARCHIVED)</text>
+    <text x="52" y="222" class="mono" fill="#94a3b8">SHA: {r1_sha}... (kept intact)</text>
+    <rect x="38" y="282" width="356" height="82" rx="6" fill="#0c3552" stroke="#38bdf8"/>
+    <text x="52" y="312" class="h2" fill="#f1f5f9">REV 2 (CURRENT)</text>
+    <text x="52" y="336" class="mono" fill="#38bdf8">SHA: {r2_sha}...</text>
 
-    <!-- Left: Revision Chain -->
-    <rect x="22" y="100" width="396" height="288" rx="8" fill="#0f172a" stroke="#0284c7" stroke-width="1.8"/>
-    <rect x="22" y="100" width="396" height="4" rx="2" fill="#38bdf8"/>
-    <text x="38" y="124" class="badge-txt" fill="#38bdf8">IMMUTABLE REVISION CHAIN (30_Fontes)</text>
-    <text x="38" y="142" class="mono" fill="#94a3b8">Previous revision archived, never overwritten</text>
+    <rect x="430" y="110" width="450" height="272" rx="8" fill="#0b1220" stroke="#d97706" stroke-width="1.8"/>
+    <text x="448" y="136" class="badge-txt" fill="#f59e0b">WHAT CHANGED IN REV 2</text>
+    <rect x="448" y="178" width="414" height="32" rx="4" fill="#381016"/>
+    <text x="460" y="200" class="h2" fill="#f87171">- 225,000 BRL (Rev 1)</text>
+    <rect x="448" y="214" width="414" height="32" rx="4" fill="#0c2d21"/>
+    <text x="460" y="236" class="h2" fill="#f59e0b">+ 261,000 BRL (OVER CAP!)</text>
+    <rect x="448" y="278" width="414" height="32" rx="4" fill="#381016"/>
+    <text x="460" y="300" class="h2" fill="#f87171">- 99.95% SLA (Rev 1)</text>
+    <rect x="448" y="314" width="414" height="32" rx="4" fill="#0c2d21"/>
+    <text x="460" y="336" class="h2" fill="#f59e0b">+ 99.50% SLA (BREACH!)</text>
 
-    <rect x="38" y="156" width="364" height="72" rx="6" fill="#162238" stroke="#263554"/>
-    <text x="50" y="176" class="mono" fill="#cbd5e1">REV 1  —  NebulaCloud #NC-2026-09</text>
-    <rect x="318" y="162" width="74" height="19" rx="4" fill="#1e293b" stroke="#334155"/>
-    <text x="355" y="175" text-anchor="middle" class="badge-txt" fill="#94a3b8">ARCHIVED</text>
-    <text x="50" y="197" class="mono" fill="#94a3b8">sha256: {r1_sha}...</text>
-    <text x="50" y="215" class="mono" fill="#64748b">estado/revisoes/&lt;id&gt;/1.md (intact)</text>
-
-    <line x1="220" y1="232" x2="220" y2="266" stroke="#38bdf8" stroke-width="2.5"/>
-    <polygon points="220,273 214,263 226,263" fill="#38bdf8"/>
-    <text x="234" y="250" class="mono" fill="#38bdf8">rectify_source(</text>
-    <text x="234" y="264" class="mono" fill="#38bdf8">  expected_revision=1)</text>
-
-    <rect x="38" y="276" width="364" height="96" rx="6" fill="#0c3552" stroke="#38bdf8" stroke-width="1.5"/>
-    <text x="50" y="296" class="mono" fill="#f1f5f9">REV 2  —  NebulaCloud #NC-2026-09</text>
-    <rect x="322" y="282" width="70" height="19" rx="4" fill="#0f172a" stroke="#38bdf8"/>
-    <text x="357" y="295" text-anchor="middle" class="badge-txt" fill="#38bdf8">CURRENT</text>
-    <text x="50" y="317" class="mono" fill="#38bdf8">sha256: {r2_sha}...</text>
-    <text x="50" y="337" class="mono" fill="#f59e0b">OpEx hiked +36,000 BRL; SLA cut to 99.50%</text>
-    <text x="50" y="356" class="mono" fill="#f87171">Year-1 total now 261,000 BRL (&gt;240k cap!)</text>
-
-    <!-- Right: Diff Terminal -->
-    <rect x="436" y="100" width="442" height="288" rx="8" fill="#0b1220" stroke="#263554" stroke-width="1.8"/>
-    <rect x="436" y="100" width="442" height="30" rx="6" fill="#162238"/>
-    <text x="452" y="120" class="badge-txt" fill="#f59e0b">LIVE UNIFIED DIFF  (revisao_1 -&gt; revisao_2)</text>
-    <text x="452" y="150" class="mono" fill="#f87171">--- revisao_1  (NebulaCloud #NC-2026-09)</text>
-    <text x="452" y="167" class="mono" fill="#34d399">+++ revisao_2  (NebulaCloud #NC-2026-09)</text>
-    <text x="452" y="184" class="mono" fill="#38bdf8">@@ -4,5 +4,5 @@</text>
-{diff_block}
-    <line x1="452" y1="344" x2="864" y2="344" stroke="#263554"/>
-    <text x="452" y="362" class="mono" fill="#f59e0b">New Year-1 Total: 45,000 + 216,000 = 261,000 BRL</text>
-    <text x="452" y="378" class="mono" fill="#f87171">Breaches budget cap (240k) &amp; SLA gate (99.9%)</text>
-
-    <rect x="22" y="402" width="856" height="50" rx="8" fill="#162238" stroke="#0284c7"/>
-    <text x="38" y="423" class="mono" fill="#38bdf8">ATOMIC WRITE COMMITTED: OS file lock + SQLite synchronous=FULL + SHA-256 verified.</text>
-    <text x="38" y="441" class="mono" fill="#cbd5e1">Every downstream record pinned to Rev 1 now has a revision mismatch -&gt; cascade starts.</text>
-    <text x="18" y="487" class="mono" fill="#38bdf8">Records: {total_rec}  |  Transition: Rev 1 -&gt; Rev 2  |  Extra LLM Calls: 0</text>
+    <rect x="20" y="396" width="860" height="54" rx="8" fill="#162238" stroke="#0284c7"/>
+    <text x="38" y="428" class="mono" fill="#38bdf8">ATOMIC WRITE: Quote moves Rev 1 -&gt; Rev 2. Every Rev 1 dependency is now mismatched.</text>
+    <text x="20" y="487" class="mono" fill="#38bdf8">Rev 1 Archived -&gt; Rev 2 Active  |  Extra LLM Calls: 0</text>
   </g>
 
-  <!-- FRAME 3: INSTANT STALE-ON-WRITE CASCADE -->
+  <!-- FRAME 3: CASCADE -->
   <g class="f3">
-    <rect x="520" y="16" width="84" height="22" rx="5" fill="#1e293b" stroke="#263554"/>
-    <text x="562" y="31" text-anchor="middle" class="badge-txt" fill="#cbd5e1">1 BASELINE</text>
-    <rect x="612" y="16" width="82" height="22" rx="5" fill="#1e293b" stroke="#263554"/>
-    <text x="653" y="31" text-anchor="middle" class="badge-txt" fill="#cbd5e1">2 RECTIFY</text>
-    <rect x="702" y="16" width="84" height="22" rx="5" fill="#3d2206" stroke="#d97706"/>
-    <text x="744" y="31" text-anchor="middle" class="badge-txt" fill="#f59e0b">3 CASCADE</text>
-    <rect x="794" y="16" width="82" height="22" rx="5" fill="#070d19" stroke="#263554"/>
-    <text x="835" y="31" text-anchor="middle" class="badge-txt" fill="#64748b">4 RECALL</text>
+    <rect x="20" y="62" width="212" height="4" fill="#cbd5e1"/>
+    <rect x="236" y="62" width="212" height="4" fill="#cbd5e1"/>
+    <rect x="452" y="62" width="212" height="4" fill="#f59e0b"/>
+    <rect x="668" y="62" width="212" height="4" fill="#1e293b"/>
+    <text x="20" y="92" class="h2" fill="#f59e0b">STEP 3 OF 4:  INSTANT STALE-ON-WRITE CASCADE</text>
 
-    <text x="22" y="82" class="h2" fill="#f59e0b">STEP 3 / 4  —  INSTANT STALE-ON-WRITE CASCADE TRIGGERED</text>
+    <rect x="20" y="110" width="258" height="272" rx="8" fill="#0f172a" stroke="#0284c7" stroke-width="1.8"/>
+    <text x="36" y="135" class="badge-txt" fill="#38bdf8">1. SOURCE UPDATED (REV 2)</text>
+    <text x="36" y="168" class="h2" fill="#f1f5f9">Vendor Quote</text>
+    <rect x="34" y="212" width="230" height="110" rx="6" fill="#0b1220" stroke="#d97706"/>
+    <text x="46" y="242" class="big" fill="#f87171">261,000 BRL</text>
+    <text x="46" y="268" class="mono" fill="#f59e0b">SLA: 99.50% | Over cap!</text>
+    <text x="46" y="294" class="mono" fill="#f59e0b">SHA: {r2_sha}...</text>
 
-    <!-- Card 1: Source Rev 2 -->
-    <rect x="22" y="100" width="266" height="288" rx="8" fill="#0f172a" stroke="#0284c7" stroke-width="1.8"/>
-    <rect x="22" y="100" width="266" height="4" rx="2" fill="#38bdf8"/>
-    <text x="36" y="122" class="badge-txt" fill="#38bdf8">30_Fontes (UPDATED)</text>
-    <rect x="218" y="108" width="56" height="19" rx="4" fill="#0c3552" stroke="#0284c7"/>
-    <text x="246" y="121" text-anchor="middle" class="badge-txt" fill="#38bdf8">REV 2</text>
-    <text x="36" y="148" class="h2" fill="#f1f5f9">NebulaCloud Quote</text>
-    <text x="36" y="166" class="mono" fill="#94a3b8">Rectified Source Committed</text>
-    <line x1="36" y1="176" x2="274" y2="176" stroke="#263554"/>
-    <text x="36" y="193" class="mono" fill="#cbd5e1">id:  {src_short}...</text>
-    <text x="36" y="210" class="mono" fill="#f59e0b">sha: {r2_sha}...</text>
-    <rect x="36" y="224" width="238" height="114" rx="6" fill="#0b1220" stroke="#d97706"/>
-    <text x="46" y="244" class="mono" fill="#f1f5f9">capex_setup :  45,000 BRL</text>
-    <text x="46" y="263" class="mono" fill="#f59e0b">opex_anual  : 216,000 BRL !</text>
-    <text x="46" y="282" class="mono" fill="#f87171">year1_total : 261,000 BRL !</text>
-    <text x="46" y="301" class="mono" fill="#f59e0b">sla_bps     : 9950 (99.50%)</text>
-    <text x="46" y="320" class="mono" fill="#cbd5e1">p99_latency : 42 ms</text>
-    <rect x="36" y="352" width="128" height="22" rx="5" fill="#0c3552" stroke="#0284c7"/>
-    <text x="100" y="367" text-anchor="middle" class="badge-txt" fill="#38bdf8">REV 1 -&gt; REV 2</text>
+    <rect x="322" y="110" width="256" height="272" rx="8" fill="#0f172a" stroke="#d97706" stroke-width="1.8"/>
+    <text x="338" y="135" class="badge-txt" fill="#f59e0b">2. BLAST RADIUS (SUSPENDED)</text>
+    <text x="338" y="168" class="h2" fill="#f59e0b">Auto-Suspended</text>
+    <rect x="336" y="212" width="228" height="110" rx="6" fill="#3d2206" stroke="#d97706"/>
+    <text x="348" y="242" class="big" fill="#f59e0b">{stale_after} SUSPENDED</text>
+    <text x="348" y="268" class="mono" fill="#f1f5f9">Old memo &amp; plans blocked</text>
+    <text x="348" y="294" class="mono" fill="#f87171">Hidden from search</text>
 
-    <!-- Arrow 1->2 Mismatch -->
-    <line x1="292" y1="242" x2="322" y2="242" stroke="#f59e0b" stroke-width="2.5"/>
-    <polygon points="328,242 318,236 318,248" fill="#f59e0b"/>
-    <text x="309" y="229" text-anchor="middle" class="badge-txt" fill="#f87171">v1!=v2</text>
+    <rect x="622" y="110" width="258" height="272" rx="8" fill="#0f172a" stroke="#dc2626" stroke-width="1.8"/>
+    <text x="638" y="135" class="badge-txt" fill="#f87171">3. ZERO-LLM PROOF (STALE)</text>
+    <text x="638" y="168" class="h2" fill="#f87171">Receipt Stale</text>
+    <rect x="636" y="212" width="230" height="110" rx="6" fill="#3f1014" stroke="#dc2626"/>
+    <text x="648" y="242" class="big" fill="#f87171">PROOF STALE</text>
+    <text x="648" y="268" class="mono" fill="#f1f5f9">[X] Rev 1 != Rev 2</text>
+    <text x="648" y="294" class="mono" fill="#38bdf8">Extra LLM Calls: 0</text>
 
-    <!-- Card 2: Suspended -->
-    <rect x="330" y="100" width="260" height="288" rx="8" fill="#0f172a" stroke="#d97706" stroke-width="1.8"/>
-    <rect x="330" y="100" width="260" height="4" rx="2" fill="#f59e0b"/>
-    <text x="344" y="122" class="badge-txt" fill="#f59e0b">BLAST RADIUS</text>
-    <rect x="492" y="108" width="84" height="19" rx="4" fill="#3d2206" stroke="#d97706"/>
-    <text x="534" y="121" text-anchor="middle" class="badge-txt" fill="#f59e0b">SUSPENDED</text>
-    <text x="344" y="148" class="h2" fill="#f59e0b">Auto-Invalidated</text>
-    <text x="344" y="166" class="mono" fill="#94a3b8">Status: needs_revalidation</text>
-    <line x1="344" y1="176" x2="576" y2="176" stroke="#263554"/>
-    <rect x="344" y="186" width="232" height="62" rx="6" fill="#3d2206" stroke="#d97706"/>
-    <text x="354" y="203" class="mono" fill="#f59e0b">[SUSPENDED] Viability Memo</text>
-    <text x="354" y="220" class="mono" fill="#cbd5e1">Pinned to superseded rev 1</text>
-    <text x="354" y="237" class="mono" fill="#f87171">Blocked from live retrieval</text>
-    <rect x="344" y="258" width="232" height="62" rx="6" fill="#3d2206" stroke="#d97706"/>
-    <text x="354" y="275" class="mono" fill="#f59e0b">[SUSPENDED] Vendor Decision</text>
-    <text x="354" y="292" class="mono" fill="#cbd5e1">+ Analysis + GPU Project</text>
-    <text x="354" y="309" class="mono" fill="#f59e0b">Transitive lineage cascade</text>
-    <text x="344" y="340" class="mono" fill="#f59e0b">Suspended: {stale_after} derived records</text>
-    <rect x="344" y="352" width="148" height="22" rx="5" fill="#3d2206" stroke="#d97706"/>
-    <text x="418" y="367" text-anchor="middle" class="badge-txt" fill="#f59e0b">STALE RECORDS: {stale_after}</text>
-
-    <!-- Arrow 2->3 Stale -->
-    <line x1="594" y1="242" x2="622" y2="242" stroke="#f87171" stroke-width="2.5"/>
-    <polygon points="628,242 618,236 618,248" fill="#f87171"/>
-    <text x="610" y="229" text-anchor="middle" class="badge-txt" fill="#f87171">stale</text>
-
-    <!-- Card 3: Stale Receipt -->
-    <rect x="630" y="100" width="248" height="288" rx="8" fill="#0f172a" stroke="#dc2626" stroke-width="1.8"/>
-    <rect x="630" y="100" width="248" height="4" rx="2" fill="#f87171"/>
-    <text x="644" y="122" class="badge-txt" fill="#f87171">lab-assurance-2</text>
-    <rect x="808" y="108" width="56" height="19" rx="4" fill="#3f1014" stroke="#dc2626"/>
-    <text x="836" y="121" text-anchor="middle" class="badge-txt" fill="#f87171">STALE</text>
-    <text x="644" y="148" class="h2" fill="#f87171">Receipt Stale</text>
-    <text x="644" y="166" class="mono" fill="#94a3b8">Manifest Anchor Mismatch</text>
-    <line x1="644" y1="176" x2="864" y2="176" stroke="#263554"/>
-    <text x="644" y="193" class="mono" fill="#f87171">rcpt: {rcpt_short}...</text>
-    <rect x="644" y="204" width="220" height="134" rx="6" fill="#3f1014" stroke="#dc2626"/>
-    <text x="654" y="223" class="mono" fill="#f87171">[X] sum = 225000 (STALE)</text>
-    <text x="668" y="239" class="mono" fill="#cbd5e1">source rev 1 != rev 2</text>
-    <text x="654" y="259" class="mono" fill="#f87171">[X] sla = 9995 (STALE)</text>
-    <text x="668" y="275" class="mono" fill="#cbd5e1">now 9950 in rev 2</text>
-    <text x="654" y="295" class="mono" fill="#f87171">[X] receipt re-check:</text>
-    <text x="668" y="311" class="mono" fill="#f59e0b">status == &quot;stale&quot;</text>
-    <text x="654" y="330" class="mono" fill="#38bdf8">Extra LLM Calls: 0</text>
-    <rect x="644" y="352" width="168" height="22" rx="5" fill="#3f1014" stroke="#dc2626"/>
-    <text x="728" y="367" text-anchor="middle" class="badge-txt" fill="#f87171">STATUS: STALE (0 LLM)</text>
-
-    <rect x="22" y="402" width="856" height="50" rx="8" fill="#2d1909" stroke="#d97706"/>
-    <text x="38" y="423" class="mono" fill="#f59e0b">CASCADE COMPLETE: {newly_susp} dependent records -&gt; SUSPENDED, {stale_rcpt} cryptographic receipt -&gt; STALE.</text>
-    <text x="38" y="441" class="mono" fill="#cbd5e1">Zero manual cleanup. Zero extra LLM calls. Deterministic lineage graph invalidation.</text>
-    <text x="18" y="487" class="mono" fill="#f59e0b">Records: {total_rec}  |  Suspended: {stale_after}  |  Receipt: STALE  |  Extra LLM Calls: 0</text>
+    <rect x="20" y="396" width="860" height="54" rx="8" fill="#2d1909" stroke="#d97706"/>
+    <text x="38" y="428" class="mono" fill="#f59e0b">AUTO-CASCADE: {newly_susp} dependent records -&gt; SUSPENDED, {stale_rcpt} receipt -&gt; STALE. Zero LLM calls.</text>
+    <text x="20" y="487" class="mono" fill="#f59e0b">Records: {total_rec}  |  Suspended: {stale_after}  |  Receipt: STALE  |  Extra LLM Calls: 0</text>
   </g>
 
-  <!-- FRAME 4: SAFE RECALL COMPARISON -->
+  <!-- FRAME 4: RECALL COMPARISON -->
   <g class="f4">
-    <rect x="520" y="16" width="84" height="22" rx="5" fill="#1e293b" stroke="#263554"/>
-    <text x="562" y="31" text-anchor="middle" class="badge-txt" fill="#cbd5e1">1 BASELINE</text>
-    <rect x="612" y="16" width="82" height="22" rx="5" fill="#1e293b" stroke="#263554"/>
-    <text x="653" y="31" text-anchor="middle" class="badge-txt" fill="#cbd5e1">2 RECTIFY</text>
-    <rect x="702" y="16" width="84" height="22" rx="5" fill="#1e293b" stroke="#263554"/>
-    <text x="744" y="31" text-anchor="middle" class="badge-txt" fill="#cbd5e1">3 CASCADE</text>
-    <rect x="794" y="16" width="82" height="22" rx="5" fill="#083a2c" stroke="#10b981"/>
-    <text x="835" y="31" text-anchor="middle" class="badge-txt" fill="#34d399">4 RECALL</text>
+    <rect x="20" y="62" width="212" height="4" fill="#cbd5e1"/>
+    <rect x="236" y="62" width="212" height="4" fill="#cbd5e1"/>
+    <rect x="452" y="62" width="212" height="4" fill="#cbd5e1"/>
+    <rect x="668" y="62" width="212" height="4" fill="#34d399"/>
+    <text x="20" y="92" class="h2" fill="#34d399">STEP 4 OF 4:  AGENT SEARCH AFTER CHANGE</text>
 
-    <text x="22" y="82" class="h2" fill="#34d399">STEP 4 / 4  —  LIVE AGENT RECALL AFTER RECTIFICATION</text>
+    <rect x="20" y="112" width="418" height="270" rx="8" fill="#0f172a" stroke="#dc2626" stroke-width="1.8"/>
+    <text x="38" y="144" class="h2" fill="#f87171">ORDINARY RAG / VECTOR DB</text>
+    <rect x="38" y="170" width="382" height="134" rx="6" fill="#3f1014" stroke="#dc2626"/>
+    <text x="54" y="204" class="big" fill="#f87171">100% STALE LEAK</text>
+    <text x="54" y="236" class="mono" fill="#f1f5f9">Returns old memo: &quot;225k fits budget&quot;</text>
+    <text x="54" y="264" class="mono" fill="#f59e0b">Stale summaries filtered: 0</text>
+    <text x="54" y="290" class="mono" fill="#f87171">Agent approves over-budget vendor!</text>
 
-    <!-- Query Bar -->
-    <rect x="22" y="96" width="856" height="36" rx="6" fill="#0b1220" stroke="#0284c7" stroke-width="1.5"/>
-    <text x="38" y="119" class="mono" fill="#38bdf8">AGENT QUERY &gt;  recall_context(&quot;NebulaCloud&quot;, limit=10)</text>
-    <rect x="720" y="103" width="146" height="22" rx="5" fill="#083a2c" stroke="#10b981"/>
-    <text x="793" y="118" text-anchor="middle" class="badge-txt" fill="#34d399">excluded_stale = {excl_after}</text>
+    <rect x="462" y="112" width="418" height="270" rx="8" fill="#0f172a" stroke="#10b981" stroke-width="1.8"/>
+    <text x="480" y="144" class="h2" fill="#34d399">EPISTEMIC MEMORY CORE</text>
+    <rect x="480" y="170" width="382" height="134" rx="6" fill="#0b2a22" stroke="#10b981"/>
+    <text x="496" y="204" class="big" fill="#34d399">0% STALE LEAK</text>
+    <text x="496" y="236" class="mono" fill="#38bdf8">Blocked {excl_after} stale records (excluded_stale={excl_after})</text>
+    <text x="496" y="264" class="mono" fill="#f1f5f9">Returns ONLY fresh Rev 2 (261k, 99.5%)</text>
+    <text x="496" y="290" class="mono" fill="#34d399">Agent blocks bad quote automatically!</text>
 
-    <!-- Left: Baseline RAG -->
-    <rect x="22" y="146" width="418" height="242" rx="8" fill="#0f172a" stroke="#dc2626" stroke-width="1.8"/>
-    <rect x="22" y="146" width="418" height="4" rx="2" fill="#f87171"/>
-    <text x="38" y="174" class="h2" fill="#f87171">BASELINE RAG / VECTOR DB</text>
-    <rect x="340" y="158" width="86" height="21" rx="5" fill="#3f1014" stroke="#dc2626"/>
-    <text x="383" y="172" text-anchor="middle" class="badge-txt" fill="#f87171">STALE LEAK</text>
-    <line x1="38" y1="188" x2="424" y2="188" stroke="#263554"/>
-    <rect x="38" y="198" width="386" height="114" rx="6" fill="#3f1014" stroke="#dc2626"/>
-    <text x="50" y="218" class="mono" fill="#f87171">[LEAKED] Top-1 Retrieved Chunk:</text>
-    <text x="50" y="237" class="mono" fill="#f1f5f9">  &quot;Viability Memo NebulaCloud (Rev 1)&quot;</text>
-    <text x="50" y="256" class="mono" fill="#f59e0b">  &quot;225,000 BRL fits 240k cap, SLA 99.95%&quot;</text>
-    <text x="50" y="278" class="mono" fill="#f87171">[LEAKED] Cached verification still &apos;valid&apos;</text>
-    <text x="50" y="298" class="mono" fill="#f1f5f9">Result: Agent approves over-budget vendor!</text>
-    <text x="38" y="332" class="mono" fill="#f87171">Stale Derived Docs Filtered : 0</text>
-    <text x="38" y="349" class="mono" fill="#94a3b8">Revision-Pinned Lineage     : None</text>
-    <rect x="38" y="359" width="166" height="21" rx="5" fill="#3f1014" stroke="#dc2626"/>
-    <text x="121" y="373" text-anchor="middle" class="badge-txt" fill="#f87171">STALE LEAK RATE: 100%</text>
-
-    <!-- Right: EMC -->
-    <rect x="460" y="146" width="418" height="242" rx="8" fill="#0f172a" stroke="#10b981" stroke-width="1.8"/>
-    <rect x="460" y="146" width="418" height="4" rx="2" fill="#34d399"/>
-    <text x="476" y="174" class="h2" fill="#34d399">EPISTEMIC MEMORY CORE</text>
-    <rect x="756" y="158" width="108" height="21" rx="5" fill="#083a2c" stroke="#10b981"/>
-    <text x="810" y="172" text-anchor="middle" class="badge-txt" fill="#34d399">0 STALE LEAKS</text>
-    <line x1="476" y1="188" x2="862" y2="188" stroke="#263554"/>
-    <rect x="476" y="198" width="386" height="114" rx="6" fill="#0b2a22" stroke="#10b981"/>
-    <text x="488" y="218" class="mono" fill="#34d399">[FILTERED] Stale Rev 1 synthesis EXCLUDED</text>
-    <text x="488" y="237" class="mono" fill="#38bdf8">  excluded_stale      = {excl_after}</text>
-    <text x="488" y="256" class="mono" fill="#34d399">  synthesis_in_search = False</text>
-    <text x="488" y="278" class="mono" fill="#f1f5f9">[RETURNED] Current Primary Source (Rev 2):</text>
-    <text x="488" y="298" class="mono" fill="#38bdf8">  OpEx 216k (261k total), SLA 99.50%</text>
-    <text x="476" y="332" class="mono" fill="#34d399">Suspended Downstream Nodes  : {stale_after}</text>
-    <text x="476" y="349" class="mono" fill="#38bdf8">Extra LLM Calls Required    : 0</text>
-    <rect x="476" y="359" width="166" height="21" rx="5" fill="#083a2c" stroke="#10b981"/>
-    <text x="559" y="373" text-anchor="middle" class="badge-txt" fill="#34d399">STALE LEAK RATE: 0.0%</text>
-
-    <rect x="22" y="402" width="856" height="50" rx="8" fill="#0b2a22" stroke="#10b981"/>
-    <text x="38" y="423" class="mono" fill="#34d399">GUARANTEE: Agents never consume stale conclusions after a source changes.</text>
-    <text x="38" y="441" class="mono" fill="#cbd5e1">Local-first SQLite + Obsidian Markdown  |  MCP + Python SDK + REST Gateway  |  0 extra LLM calls.</text>
-    <text x="18" y="487" class="mono" fill="#34d399">Records: {total_rec}  |  Suspended: {stale_after}  |  excluded_stale: {excl_after}  |  Extra LLM Calls: 0</text>
+    <rect x="20" y="396" width="860" height="54" rx="8" fill="#0b2a22" stroke="#10b981"/>
+    <text x="38" y="428" class="mono" fill="#34d399">RESULT: When a source changes, stale conclusions vanish from agent recall immediately.</text>
+    <text x="20" y="487" class="mono" fill="#34d399">Records: {total_rec}  |  Suspended: {stale_after}  |  excluded_stale: {excl_after}  |  Extra LLM Calls: 0</text>
   </g>
 </svg>
 '''
@@ -1414,10 +1184,10 @@ def render_animated_svg(data: dict[str, Any]) -> str:
 def generate_assets(gif_out: Path, svg_out: Path) -> dict[str, Any]:
     data = capture_live_scenario()
     frames = [
-        (_render_frame_1(data), 280),  # 2.8s
-        (_render_frame_2(data), 300),  # 3.0s
-        (_render_frame_3(data), 320),  # 3.2s
-        (_render_frame_4(data), 380),  # 3.8s
+        (_render_frame_1(data), 700),  # 7.0s
+        (_render_frame_2(data), 750),  # 7.5s
+        (_render_frame_3(data), 750),  # 7.5s
+        (_render_frame_4(data), 900),  # 9.0s
     ]
     gif_bytes = encode_gif89a(frames)
     gif_check = verify_gif89a(gif_bytes, [f[0] for f in frames])
