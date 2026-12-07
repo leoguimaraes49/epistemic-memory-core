@@ -174,8 +174,8 @@ class LocalEmbeddings:
 
 
 class Retrieval:
-    def __init__(self,sources,embedder=None,scope='proprietario_local',vector_storage=None):
-        self.sources=sources;self.k=Knowledge(sources);self.embedder=embedder;self.scope=scope
+    def __init__(self,sources,embedder=None,scope='proprietario_local',vector_storage=None,knowledge=None):
+        self.sources=sources;self.k=knowledge if knowledge is not None else Knowledge(sources);self.embedder=embedder;self.scope=scope
         self.vector_storage=_resolve_vector_storage(sources,vector_storage)
         self.db=sources.root/'estado'/'recuperacao.sqlite3'
         with self.connect() as c:
@@ -200,13 +200,21 @@ class Retrieval:
         generation,records,invalid,issues=self.snapshot()
         cache_fmt=self.vector_storage if self.embedder else 'lexical_only'
         key=sha(canon([query,limit,depth,self.scope,bool(self.embedder),cache_fmt,'rrf-v3-lexical-ranked-context-reserved']).encode())
-        with self.connect() as c:cached=c.execute('SELECT generation,result FROM cache WHERE key=?',(key,)).fetchone()
-        if cached and cached[0]==generation:
-            result=json.loads(cached[1]);result['cache_reused']=True
-            self.log(query,generation,result,True);return result
+        with self.connect() as c:
+            cached=c.execute('SELECT generation,result FROM cache WHERE key=?',(key,)).fetchone()
+            if cached and cached[0]==generation:
+                result=json.loads(cached[1]);result['cache_reused']=True
+                c.execute('INSERT INTO history(at,query,generation,reused,result_ids) VALUES(?,?,?,?,?)',
+                          (NOW(),query,generation,1,canon([r['id'] for r in result['results']])))
+                return result
         eligible={i:r for i,r in records.items() if i not in invalid and r.get('lifecycle_status')!='excluded'}
         # Expansões do grafo não são posições no ranking lexical do RRF.
-        lexical=self.k.search(query,limit=limit,depth=0)
+        reuse_ctx = getattr(self.k, '_reuse_snapshot', None)
+        if reuse_ctx is not None:
+            with reuse_ctx(records, invalid, issues, persist_log=False):
+                lexical=self.k.search(query,limit=limit,depth=0)
+        else:
+            lexical=self.k.search(query,limit=limit,depth=0)
         exact=list(dict.fromkeys(r['id'] for r in lexical['results'] if r['id'] in eligible))
         semantic=[]
         if self.embedder and eligible:
@@ -258,18 +266,31 @@ class Retrieval:
         reserve=min(3,max(1,limit//3)) if depth and limit>1 else 0
         selected=ranked[:max(1,limit-reserve)]
         visited=set(selected)
-        for _ in range(depth):
-            extra=[];frontier=set(selected)
-            for ident in selected:
-                for ref in refs(records[ident]['payload']):
-                    target=ref.get('record_id')
-                    if target in eligible and target not in visited:visited.add(target);extra.append(target)
+        if depth and eligible:
+            outgoing_targets = {
+                ident: [ref.get('record_id') for ref in refs(records[ident]['payload'])]
+                for ident in eligible
+            }
+            incoming_sources = {}
             for ident in sorted(eligible):
-                if ident not in visited and any(ref.get('record_id') in frontier for ref in refs(records[ident]['payload'])):
+                for target in outgoing_targets[ident]:
+                    if target in eligible:
+                        incoming_sources.setdefault(target, []).append(ident)
+            for _ in range(depth):
+                extra=[];frontier=set(selected)
+                for ident in selected:
+                    for target in outgoing_targets.get(ident, ()):
+                        if target in eligible and target not in visited:visited.add(target);extra.append(target)
+                incoming_candidates = set()
+                for target in frontier:
+                    for ident in incoming_sources.get(target, ()):
+                        if ident not in visited:
+                            incoming_candidates.add(ident)
+                for ident in sorted(incoming_candidates):
                     visited.add(ident);extra.append(ident)
-            selected=(selected+extra)[:limit]
+                selected=(selected+extra)[:limit]
         selected=(selected+[ident for ident in ranked if ident not in selected])[:limit]
-        if self.snapshot()[0]!=generation:raise Conflict('base mudou antes de concluir recuperação')
+        if self.embedder and self.snapshot()[0]!=generation:raise Conflict('base mudou antes de concluir recuperação')
         result={'mode':'hybrid_lexical_vector_graph' if self.embedder else 'lexical_and_graph',
                 'generation':generation,'cache_reused':False,'scope':self.scope,
                 'results':[{'id':ident,'revision':records[ident]['revision'],'title':records[ident]['title'],
@@ -281,7 +302,9 @@ class Retrieval:
             recipe=sha(canon([query,self.scope]).encode())
             c.execute('INSERT INTO recipes VALUES(?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET uses=uses+1,last_generation=excluded.last_generation',
                       (recipe,query,canon(['lexical','vector' if self.embedder else 'vector_unavailable','graph']),1,generation))
-        self.log(query,generation,result,False);return result
+            c.execute('INSERT INTO history(at,query,generation,reused,result_ids) VALUES(?,?,?,?,?)',
+                      (NOW(),query,generation,0,canon([r['id'] for r in result['results']])))
+        return result
     def log(self,query,generation,result,reused):
         with self.connect() as c:c.execute('INSERT INTO history(at,query,generation,reused,result_ids) VALUES(?,?,?,?,?)',
                    (NOW(),query,generation,int(reused),canon([r['id'] for r in result['results']])))

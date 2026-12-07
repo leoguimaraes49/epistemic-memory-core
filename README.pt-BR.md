@@ -38,8 +38,11 @@ Avaliação determinística em **28 casos concretos de falha** cobrindo 4 classe
 | **Taxa de Deriva em Replay** (reinícios e edições) | **100.0%** (7/7) | **0.0%** (0/7) | 7 |
 | **Taxa Global de Falha Epistêmica** | **100.0%** | **0.0%** | 28 |
 | **Chamadas Extras de LLM Exigidas** | **0** | **0** | — |
-| **Latência P50 / P95 (por caso)** | 0.20 ms / 0.86 ms | 79.43 ms / 701.89 ms | 28 |
+| **Latência de Fluxo Multi-Etapa P50 / P95** *(1–8 ops encadeadas/caso)* | 0.20 ms / 0.96 ms *(só RAM)* | 58.98 ms / 518.14 ms *(disco ACID)* | 28 |
+| **Latência por Operação P50** *(Firewall / Recall Quente / Escrita ACID)* | — / — / 19.80 ms *(SQLite `FULL`)* | 8.84 ms / 31.66 ms / 61.32 ms | 5 exec. |
 | **Controles Positivos Aprovados** | — | **4/4** | 4 |
+
+> **Nota sobre latência:** O P50/P95 por caso abrange desde checagens unitárias até fluxos de 7–8 escritas ACID encadeadas + reinícios do cliente frente a um `dict` volátil em RAM. No mesmo disco, um Baseline RAG com SQLite `PRAGMA synchronous=FULL` já consome **19.80 ms** por escrita simples e **65.88 ms** no fluxo `stale-01` de 4 etapas mantendo **100.0%** de vazamento *stale*; o EMC entrega **0.0% de falhas** com **8.84 ms** no bloqueio de firewall, **31.66 ms** em *recall* quente (**36.24 ms** frio), **40.10 ms** em prova `lab-assurance-2` (**11.57 ms** em replay), **61.32 ms** em escrita durável e **105.60 ms** em retificação + cascata (detalhes em [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md)).
 
 Reproduza localmente (workspaces temporários em `testes_temporarios/`, limpos automaticamente ao final):
 ```powershell

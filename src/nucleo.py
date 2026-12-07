@@ -7,8 +7,21 @@ from pathlib import Path
 if os.name == 'nt':
     import ctypes
     import msvcrt
+    _KERNEL32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    _KERNEL32.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+    _KERNEL32.CreateFileW.restype = ctypes.c_void_p
+    _KERNEL32.CloseHandle.argtypes = [ctypes.c_void_p]
+    _KERNEL32.CloseHandle.restype = ctypes.c_int
+    _KERNEL32.SetFileInformationByHandle.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+    _KERNEL32.SetFileInformationByHandle.restype = ctypes.c_int
+    _INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 else:
     import fcntl
+
+_JSON_DECODE = json._default_decoder.decode
+_PARSE_MARKER = '\n---\n```brain-json\n'
+_KEY_RE = re.compile(r'[A-Za-z0-9_-]{1,80}')
+_HIST_NAME_RE = re.compile(r'(?:[1-9][0-9]*\.md|[1-9][0-9]*\.md\.tmp(?:-[A-Za-z0-9_-]+)?)')
 
 HOME=Path(__file__).resolve().parent.parent
 REAL_VAULT=Path(os.environ.get('EMC_VAULT',str(HOME/'meu-cofre'))).resolve()
@@ -65,17 +78,14 @@ def exclusive(path,create=False,delete=False):
             os.close(fd)
             raise
 
-    kernel=ctypes.WinDLL('kernel32',use_last_error=True)
-    kernel.CreateFileW.argtypes=[ctypes.c_wchar_p,ctypes.c_uint32,ctypes.c_uint32,ctypes.c_void_p,ctypes.c_uint32,ctypes.c_uint32,ctypes.c_void_p]
-    kernel.CreateFileW.restype=ctypes.c_void_p
-    h=kernel.CreateFileW(str(path),0x80000000|0x40000000|(0x00010000 if delete else 0),0,None,1 if create else 3,0x80,None)
-    if h==ctypes.c_void_p(-1).value:
-        err=ctypes.get_last_error()
-        if err in (32,33): raise Locked('arquivo ocupado; nenhuma escrita aplicada')
-        raise OSError(err,'não foi possível abrir arquivo com exclusividade')
-    try: fd=msvcrt.open_osfhandle(h,os.O_RDWR|os.O_BINARY)
-    except Exception: kernel.CloseHandle(ctypes.c_void_p(h)); raise
-    return os.fdopen(fd,'r+b')
+    h = _KERNEL32.CreateFileW(str(path), 0x80000000 | 0x40000000 | (0x00010000 if delete else 0), 0, None, 1 if create else 3, 0x80, None)
+    if h == _INVALID_HANDLE_VALUE:
+        err = ctypes.get_last_error()
+        if err in (32, 33): raise Locked('arquivo ocupado; nenhuma escrita aplicada')
+        raise OSError(err, 'não foi possível abrir arquivo com exclusividade')
+    try: fd = msvcrt.open_osfhandle(h, os.O_RDWR | os.O_BINARY)
+    except Exception: _KERNEL32.CloseHandle(ctypes.c_void_p(h)); raise
+    return os.fdopen(fd, 'r+b')
 
 
 def verify_posix_file(path, fd, expected=None):
@@ -97,12 +107,9 @@ def remove_locked_file(path, stream, expected):
         path.unlink()
         return
 
-    kernel=ctypes.WinDLL('kernel32',use_last_error=True)
-    kernel.SetFileInformationByHandle.argtypes=[ctypes.c_void_p,ctypes.c_int,ctypes.c_void_p,ctypes.c_uint32]
-    kernel.SetFileInformationByHandle.restype=ctypes.c_int
-    disposition=ctypes.c_ubyte(1)
-    if not kernel.SetFileInformationByHandle(ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno())),4,ctypes.byref(disposition),ctypes.sizeof(disposition)):
-        raise OSError(ctypes.get_last_error(),'não foi possível marcar arquivo para exclusão')
+    disposition = ctypes.c_ubyte(1)
+    if not _KERNEL32.SetFileInformationByHandle(ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno())), 4, ctypes.byref(disposition), ctypes.sizeof(disposition)):
+        raise OSError(ctypes.get_last_error(), 'não foi possível marcar arquivo para exclusão')
 
 
 READ_BACKOFF=(0.01,0.025,0.05,0.1)
@@ -127,14 +134,19 @@ def render(n):
     common=['id','record_type','schema_version','revision','title','created_at','updated_at','created_by','access_policy_ref','lifecycle_status','payload_format']
     return ('---\n'+''.join(k+': '+json.dumps(n[k],ensure_ascii=False)+'\n' for k in common)+'---\n```brain-json\n'+json.dumps(n['payload'],ensure_ascii=False,indent=2)+'\n```\n').encode('utf-8')
 def parse(b):
-    m=re.match(r'\A---\n(.*?)\n---\n```brain-json\n(.*?)\n```\n\Z',b.decode('utf-8'),re.S)
-    if not m:raise Invalid('nota não corresponde ao formato controlado')
-    h={}
-    for line in m.group(1).split('\n'):
-        k,sep,v=line.partition(': ')
-        if not sep or k in h:raise Invalid('cabeçalho inválido')
-        h[k]=json.loads(v)
-    h['payload']=json.loads(m.group(2)); return h
+    text = b.decode('utf-8')
+    if not text.startswith('---\n') or not text.endswith('\n```\n'):
+        raise Invalid('nota não corresponde ao formato controlado')
+    sep_idx = text.find(_PARSE_MARKER, 4)
+    body_end = len(text) - 5
+    if sep_idx == -1 or sep_idx + len(_PARSE_MARKER) > body_end:
+        raise Invalid('nota não corresponde ao formato controlado')
+    h = {}
+    for line in text[4:sep_idx].split('\n'):
+        k, sep, v = line.partition(': ')
+        if not sep or k in h: raise Invalid('cabeçalho inválido')
+        h[k] = _JSON_DECODE(v)
+    h['payload'] = _JSON_DECODE(text[sep_idx + len(_PARSE_MARKER):body_end]); return h
 
 def _has_surrogate(text):
     return any(0xD800 <= ord(c) <= 0xDFFF for c in text)
@@ -174,11 +186,14 @@ class Store:
             raise Invalid('raiz fora do escopo autorizado')
         self.folder=self.vault/'30_Fontes'; self.hist=self.root/'estado'/'revisoes'; self.db=self.root/'estado'/'controle.sqlite3'
         for p in (self.folder,self.hist,self.db.parent):p.mkdir(parents=True,exist_ok=True)
-        if self.folder.resolve().parent!=self.vault or self.hist.resolve().parent.parent!=self.root:raise Invalid('caminho redirecionado')
+        self._folder_resolved=self.folder.resolve(); self._folder_ref=self.folder
+        if self._folder_resolved.parent!=self.vault or self.hist.resolve().parent.parent!=self.root:raise Invalid('caminho redirecionado')
         with self.connect() as c:
             c.execute('CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY, filename TEXT UNIQUE, revision INTEGER, digest TEXT)')
             c.execute('CREATE TABLE IF NOT EXISTS tombstones(record_id TEXT PRIMARY KEY, operation_key TEXT NOT NULL)')
             c.execute('CREATE TABLE IF NOT EXISTS operations(key TEXT PRIMARY KEY, fingerprint TEXT, status TEXT, record_id TEXT, expected INTEGER, filename TEXT, old_digest TEXT, new_digest TEXT, pending BLOB, result TEXT)')
+            c.execute('CREATE INDEX IF NOT EXISTS idx_store_ops_record_id ON operations(record_id, expected, status)')
+            c.execute("CREATE INDEX IF NOT EXISTS idx_store_ops_pending ON operations(status) WHERE status != 'confirmed'")
     @contextmanager
     def connect(self):
         c=sqlite3.connect(self.db,timeout=15); c.execute('PRAGMA synchronous=FULL'); c.execute('PRAGMA secure_delete=ON')
@@ -189,8 +204,12 @@ class Store:
         if (not isinstance(name,str) or not name or '\x00' in name or _has_surrogate(name)
                 or '/' in name or '\\' in name or name in ('.','..')):
             raise Invalid('caminho fora da pasta controlada')
-        p=(self.folder/name).resolve()
-        if p.parent!=self.folder.resolve() or p.name!=name or p.is_symlink(): raise Invalid('caminho fora da pasta controlada')
+        folder_resolved = self._folder_resolved if self._folder_ref == self.folder else self.folder.resolve()
+        cand = self.folder / name
+        if cand.is_symlink() or (hasattr(cand, 'is_junction') and cand.is_junction()):
+            raise Invalid('caminho fora da pasta controlada')
+        p = cand.resolve()
+        if p.parent != folder_resolved or p.name != name or p.is_symlink(): raise Invalid('caminho fora da pasta controlada')
         return p
     def status(self,key):
         with self.connect() as c:r=c.execute('SELECT status,result FROM operations WHERE key=?',(key,)).fetchone()
@@ -215,10 +234,34 @@ class Store:
     def read_all(self):
         with self.connect() as c:
             rows=c.execute('SELECT id,filename,revision,digest FROM records WHERE id NOT IN (SELECT record_id FROM tombstones) ORDER BY filename').fetchall()
+        if not rows:
+            return []
+        if self.folder.is_symlink() or (hasattr(self.folder, 'is_junction') and self.folder.is_junction()):
+            raise Invalid('caminho fora da pasta controlada')
+        folder_resolved = self.folder.resolve()
+        if folder_resolved.parent != self.vault:
+            raise Invalid('caminho fora da pasta controlada')
+        try:
+            dir_entries = {e.name: e for e in os.scandir(folder_resolved)}
+        except FileNotFoundError:
+            dir_entries = {}
         result=[]
         for ident,fname,rev,digest in rows:
+            if (not isinstance(fname,str) or not fname or '\x00' in fname or _has_surrogate(fname)
+                    or '/' in fname or '\\' in fname or fname in ('.','..')):
+                raise Invalid('caminho fora da pasta controlada')
+            entry = dir_entries.get(fname)
+            if entry is not None:
+                if entry.is_symlink() or (hasattr(entry, 'is_junction') and entry.is_junction()):
+                    raise Invalid('caminho fora da pasta controlada')
+                if os.name == 'nt' and getattr(entry.stat(follow_symlinks=False), 'st_reparse_tag', 0) != 0:
+                    path = self.safe_path(fname)
+                else:
+                    path = folder_resolved / fname
+            else:
+                path = self.safe_path(fname)
             try:
-                b=read_exclusive(self.safe_path(fname))
+                b=read_exclusive(path)
             except FileNotFoundError:
                 with self.connect() as c:
                     if c.execute('SELECT 1 FROM tombstones WHERE record_id=?',(ident,)).fetchone():
@@ -252,7 +295,7 @@ class Store:
             raise Conflict('identidade ou revisão da fonte de origem divergente')
 
     def apply(self,key,kind,title='',text='',ident='',expected=0,reason='',source_metadata=None):
-        if not isinstance(key,str) or not re.fullmatch('[A-Za-z0-9_-]{1,80}',key):raise Invalid('chave inválida')
+        if not isinstance(key,str) or not _KEY_RE.fullmatch(key):raise Invalid('chave inválida')
         if kind not in ('create','correct') or not _has_visible_text(text) or len(text)>20000:raise Invalid('conteúdo ou operação inválidos')
         if kind=='create' and (not _has_visible_text(title) or len(title)>120):raise Invalid('título inválido')
         if kind=='correct' and (not _has_visible_text(reason) or len(reason)>500):raise Invalid('motivo de correção obrigatório')
@@ -273,7 +316,7 @@ class Store:
                     ident=str(uuid.uuid4()); expected=0; title=title.strip()
                     names=([r[0] for r in c.execute('SELECT filename FROM records').fetchall()]
                            +[r[0] for r in c.execute("SELECT filename FROM operations WHERE status!='confirmed' AND filename IS NOT NULL").fetchall()]
-                           +[p.name for p in self.folder.glob('*.md')])
+                           +[e.name for e in os.scandir(self.folder) if (e.name.lower().endswith('.md') if os.name=='nt' else e.name.endswith('.md'))])
                     name=filename(title,ident,names); oldhash=None; created=NOW()
                     n={'id':ident,'record_type':'source','schema_version':'0.1','revision':1,'title':title,'created_at':created,'updated_at':created,'created_by':'ponte_local','access_policy_ref':'proprietario_local','lifecycle_status':'active','payload_format':'brain_json_v1','payload':{'source_kind':'conversation','origin_description':'Relato fornecido à ponte pelo usuário','received_at':created,'availability_status':'retained','retention_conditions':'cofre pessoal local','content_locator':'payload.content','content':text}}
                 else:
@@ -344,7 +387,7 @@ class Store:
             return result
 
     def delete(self,key,ident,expected):
-        if not isinstance(key,str) or not re.fullmatch('[A-Za-z0-9_-]{1,80}',key) or type(expected)!=int or expected<1:raise Invalid('pedido de exclusão inválido')
+        if not isinstance(key,str) or not _KEY_RE.fullmatch(key) or type(expected)!=int or expected<1:raise Invalid('pedido de exclusão inválido')
         fingerprint=sha(canon({'kind':'delete','id':ident,'expected':expected}).encode())
         with self.connect() as c:
             c.execute('BEGIN IMMEDIATE')
@@ -373,7 +416,7 @@ class Store:
             if hist.exists():
                 if hist.is_symlink() or hist.resolve().parent!=self.hist.resolve():raise Invalid('histórico fora do escopo')
                 for p in hist.iterdir():
-                    if p.is_symlink() or not p.is_file() or not re.fullmatch(r'(?:[1-9][0-9]*\.md|[1-9][0-9]*\.md\.tmp(?:-[A-Za-z0-9_-]+)?)',p.name):
+                    if p.is_symlink() or not p.is_file() or not _HIST_NAME_RE.fullmatch(p.name):
                         raise Invalid('arquivo inesperado no histórico')
                     p.unlink()
                 hist.rmdir()

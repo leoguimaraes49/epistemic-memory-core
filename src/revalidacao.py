@@ -56,8 +56,10 @@ def _review(sources,key,model,max_records,completed,unresolved):
     k=Knowledge(sources);initial,_,_=k.catalog();stale=k.stale(initial)
     pending=set(stale)
     if len(pending)>max_records:raise Invalid('revisão excede o lote; dividir sob o orçamento da demanda')
-    for _ in range(max_records+1):
-        records,_,_=k.catalog();current_stale=k.stale(records)
+    records,current_stale=initial,stale
+    for step in range(max_records+1):
+        if step>0:
+            records,_,_=k.catalog();current_stale=k.stale(records)
         pending &= current_stale
         if not pending:break
         ready=[ident for ident in sorted(pending) if all(r.get('record_id') not in current_stale

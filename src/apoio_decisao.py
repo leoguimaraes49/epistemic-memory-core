@@ -20,13 +20,6 @@ def _prepare(knowledge, key, title, situation, options, sources, gaps,effects):
         raise Invalid('decisão sem fontes de contexto')
     if not isinstance(gaps,list) or len(gaps)>12 or any(not isinstance(x,str) or not x.strip() or len(x)>500 for x in gaps):
         raise Invalid('lacunas fora dos limites')
-    records,_,_=knowledge.catalog()
-    for ref in sources:
-        if not isinstance(ref,dict) or ref.get('record_id') not in records:
-            raise Invalid('fonte inexistente')
-        n=records[ref['record_id']]
-        if n['record_type']!='source' or ref.get('revision')!=n['revision']:
-            raise Invalid('contexto precisa de fontes atuais')
     normalized=[]
     for item in options:
         if not isinstance(item,dict) or set(item)!={'descricao','origem','pros','contras','incertezas'}:
@@ -42,6 +35,31 @@ def _prepare(knowledge, key, title, situation, options, sources, gaps,effects):
     reported=[x['descricao'] for x in normalized if x['origem']=='relatada_pelo_usuario']
     if not reported:
         raise Invalid('falta pelo menos uma opção relatada; não inventar opções percebidas pelo usuário')
+    source_reader = getattr(getattr(knowledge, 'sources', None), 'read', None)
+    if callable(source_reader):
+        source_records = {}
+        for ref in sources:
+            if not isinstance(ref,dict) or not isinstance(ref.get('record_id'),str) or not ref['record_id']:
+                raise Invalid('fonte inexistente')
+            rid = ref['record_id']
+            if rid not in source_records:
+                try:
+                    source_records[rid] = source_reader(rid)
+                except Invalid as error:
+                    raise Invalid('fonte inexistente') from error
+            n = source_records[rid]
+            if n['record_type']!='source' or ref.get('revision')!=n['revision']:
+                raise Invalid('contexto precisa de fontes atuais')
+        as_of=source_records[sources[0]['record_id']]['updated_at']
+    else:
+        records,_,_=knowledge.catalog()
+        for ref in sources:
+            if not isinstance(ref,dict) or ref.get('record_id') not in records:
+                raise Invalid('fonte inexistente')
+            n=records[ref['record_id']]
+            if n['record_type']!='source' or ref.get('revision')!=n['revision']:
+                raise Invalid('contexto precisa de fontes atuais')
+        as_of=records[sources[0]['record_id']]['updated_at']
     decision=knowledge.apply(key+'-decisao','entity',title,{
         'entity_kind':'decision','identity_status':'provisional','origin_refs':sources,
         'situation':situation,'perceived_options':reported,'decision_status':'considering'})
@@ -55,7 +73,6 @@ def _prepare(knowledge, key, title, situation, options, sources, gaps,effects):
                       'Incertezas: '+('; '.join(option['incertezas']) or 'não informadas')])
     if gaps:lines.append('Lacunas: '+'; '.join(gaps))
     # O momento vem da fonte para que repetir o pedido seja idempotente.
-    as_of=records[sources[0]['record_id']]['updated_at']
     analysis=knowledge.apply(key+'-analise','synthesis','Análise — '+title,{
         'synthesis_kind':'knowledge_summary','content':'\n'.join(lines),'scope':'Apoio à decisão; escolha e execução permanecem pendentes.',
         'basis_refs':sources+[decision_ref],'limitations':['Prós e contras são formulações da IA, não evidência independente.',

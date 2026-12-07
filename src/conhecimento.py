@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import time
 import unicodedata
 import uuid
@@ -16,6 +17,22 @@ from pathlib import Path, PurePosixPath
 # Este alias adquire conteúdo; mutexes continuam usando nucleo.exclusive, imediato.
 from nucleo import Store, Invalid, Conflict, Uncertain, NOW, sha, canon, render, acquire_content as exclusive, read_exclusive, verify_posix_file, _has_visible_text
 import esquemas
+
+_JSON_DECODE = json._default_decoder.decode
+_DECODE_RE = re.compile(r'\A---\r?\n(.*?)\r?\n---\r?\n```brain-json\r?\n(.*?)\r?\n```', re.S)
+_DECODE_MARKER = '\n---\n```brain-json\n'
+_ORPHAN_TMP_RE = re.compile(r'\.tmp(?:-[A-Za-z0-9_-]+)?\Z')
+_KEY_RE = re.compile(r'[A-Za-z0-9_-]{1,80}')
+_CONTRIB_KEY_RE = re.compile(r'[A-Za-z0-9_-]{1,60}')
+_WORD_RE = re.compile(r'\w+')
+
+
+def _nfc(text):
+    return text if text.isascii() else unicodedata.normalize('NFC', text)
+
+
+def _is_link_or_junction(path):
+    return path.is_symlink() or (hasattr(path, 'is_junction') and path.is_junction())
 
 FOLDERS = {'entity': '10_Entidades', 'assertion': '20_Afirmacoes',
            'synthesis': '50_Sinteses', 'question': '60_Questoes',
@@ -30,7 +47,26 @@ PREDICATES = {'participates_in', 'member_of', 'has_relationship_with', 'occurs_a
               'supports', 'contradicts', 'limits_scope_of'}
 
 def decode(data):
-    match = re.match(r'\A---\r?\n(.*?)\r?\n---\r?\n```brain-json\r?\n(.*?)\r?\n```', data.decode('utf-8-sig'), re.S)
+    text = data.decode('utf-8-sig')
+    if '\r' not in text and text.startswith('---\n'):
+        sep_idx = text.find(_DECODE_MARKER, 4)
+        if sep_idx == -1:
+            raise Invalid('nota sem envelope canônico')
+        body_start = sep_idx + len(_DECODE_MARKER)
+        body_end = text.find('\n```', body_start)
+        if body_end == -1:
+            raise Invalid('nota sem envelope canônico')
+        header_raw = text[4:sep_idx]
+        body_raw = text[body_start:body_end]
+        header = {}
+        for line in header_raw.split('\n'):
+            key, sep, value = line.partition(': ')
+            if not sep or key in header:
+                raise Invalid('cabeçalho inválido')
+            header[key] = _JSON_DECODE(value)
+        header['payload'] = _JSON_DECODE(body_raw)
+        return header
+    match = _DECODE_RE.match(text)
     if not match:
         raise Invalid('nota sem envelope canônico')
     header = {}
@@ -39,8 +75,8 @@ def decode(data):
         key, sep, value = line.partition(': ')
         if not sep or key in header:
             raise Invalid('cabeçalho inválido')
-        header[key] = json.loads(value)
-    header['payload'] = json.loads(match[2])
+        header[key] = _JSON_DECODE(value)
+    header['payload'] = _JSON_DECODE(match[2])
     return header
 
 def refs(payload):
@@ -71,10 +107,12 @@ def _named_refs(payload):
 
 
 def _is_orphan_tmp(name):
-    return bool(re.search(r'\.tmp(?:-[A-Za-z0-9_-]+)?\Z', name))
+    return bool(_ORPHAN_TMP_RE.search(name))
 
 
 def norm(text):
+    if text.isascii():
+        return text.lower()
     return ''.join(c for c in unicodedata.normalize('NFD', text.casefold()) if not unicodedata.combining(c))
 
 
@@ -108,12 +146,14 @@ class Knowledge:
         self.sources = sources or Store()
         self.root, self.vault = self.sources.root, self.sources.vault
         self.db = self.root / 'estado' / 'conhecimento.sqlite3'
+        self._search_local = threading.local()
         with self.connect() as c:
             c.execute('CREATE TABLE IF NOT EXISTS operations(key TEXT PRIMARY KEY, fingerprint TEXT, status TEXT, path TEXT, data BLOB, result TEXT)')
             c.execute('CREATE TABLE IF NOT EXISTS managed(id TEXT PRIMARY KEY, path TEXT UNIQUE, digest TEXT, revision INTEGER)')
             c.execute('CREATE TABLE IF NOT EXISTS searches(id TEXT PRIMARY KEY, created_at TEXT, query TEXT, result TEXT)')
             c.execute('CREATE TABLE IF NOT EXISTS business_reservations(record_type TEXT NOT NULL, assessment_id TEXT NOT NULL, item_id TEXT NOT NULL, record_id TEXT, PRIMARY KEY(record_type,assessment_id,item_id))')
             c.execute('CREATE TABLE IF NOT EXISTS prepared_requests(key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, request TEXT, review_authorized INTEGER NOT NULL DEFAULT 0)')
+            c.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_ops_pending ON operations(status) WHERE status != 'confirmed'")
 
     @contextmanager
     def connect(self):
@@ -129,17 +169,17 @@ class Knowledge:
             proposed_rows = c.execute("SELECT path, data, result FROM operations WHERE status='proposed'").fetchall()
         managed_map = {row[0]: row[2] for row in managed_rows}
         managed_by_path = {
-            unicodedata.normalize('NFC', row[1].replace('\\', '/')): (row[0], row[2], row[3])
+            _nfc(row[1].replace('\\', '/')): (row[0], row[2], row[3])
             for row in managed_rows if isinstance(row[1], str)
         }
         proposed_by_path = {}
         proposed_meta_by_path = {}
         for op_path, op_data, op_result in proposed_rows:
             if isinstance(op_path, str):
-                norm_op_path = unicodedata.normalize('NFC', op_path.replace('\\', '/'))
+                norm_op_path = _nfc(op_path.replace('\\', '/'))
                 proposed_by_path.setdefault(norm_op_path, []).append(op_data)
                 try:
-                    parsed_res = json.loads(op_result) if op_result else {}
+                    parsed_res = _JSON_DECODE(op_result) if op_result else {}
                 except (ValueError, TypeError):
                     parsed_res = {}
                 proposed_meta_by_path.setdefault(norm_op_path, []).append(parsed_res)
@@ -157,66 +197,106 @@ class Knowledge:
                 record = self.sources.read(item['id'])
                 records[record['id']] = record
         managed_rows, managed_map, managed_by_path, proposed_by_path, proposed_meta_by_path = self._load_db_state()
+        vault = self.vault
+        vault_resolved_str = os.path.normcase(os.path.realpath(vault))
+        vault_prefix = vault_resolved_str if vault_resolved_str.endswith(os.sep) else vault_resolved_str + os.sep
+        checked_parents = {}
+        rel_paths = {}
+        is_nt = os.name == 'nt'
         for kind, folder in FOLDERS.items():
-            directory = self.vault / folder
-            if directory.is_symlink() or not directory.resolve().is_relative_to(self.vault):
+            if '/' in folder:
+                parent_rel = folder.split('/', 1)[0]
+                parent_exists = checked_parents.get(parent_rel)
+                if parent_exists is None:
+                    parent_dir = vault / parent_rel
+                    if _is_link_or_junction(parent_dir):
+                        raise Invalid('pasta de conhecimento redirecionada')
+                    if parent_dir.exists():
+                        p_res = os.path.normcase(os.path.realpath(parent_dir))
+                        if p_res != vault_resolved_str and not p_res.startswith(vault_prefix):
+                            raise Invalid('pasta de conhecimento redirecionada')
+                        parent_exists = True
+                    else:
+                        parent_exists = False
+                    checked_parents[parent_rel] = parent_exists
+                if not parent_exists:
+                    continue
+            directory = vault / folder
+            if _is_link_or_junction(directory):
                 raise Invalid('pasta de conhecimento redirecionada')
-            for path in directory.glob('*.md'):
-                if path.is_symlink():
-                    raise Invalid('nota redirecionada')
-                rel_path = unicodedata.normalize('NFC', path.relative_to(self.vault).as_posix())
-                path_owner = managed_by_path.get(rel_path)
-                pending_list = proposed_by_path.get(rel_path)
-                try:
-                    data = read_exclusive(path); record = decode(data)
-                except FileNotFoundError:
-                    continue
-                except (Invalid, ValueError, KeyError, TypeError):
-                    if path_owner is not None:
-                        raise Conflict('edição externa de conhecimento')
-                    if pending_list:
-                        metas = proposed_meta_by_path.get(rel_path, [])
-                        if (recovering is not None and len(metas) == 1
-                                and isinstance(metas[0], dict)
-                                and metas[0].get('id') == recovering
-                                and metas[0].get('revision') == 1):
-                            continue
-                        raise Conflict('criação de conhecimento ainda não confirmada; reconciliar antes de usar')
-                    issues.append({'file': path.name, 'reason': 'formato não reconhecido'})
-                    continue
-                ident = record.get('id')
-                if not isinstance(ident, str) or not ident:
-                    if path_owner is not None:
-                        raise Conflict('edição externa de conhecimento')
-                    if pending_list:
-                        raise Conflict('criação de conhecimento ainda não confirmada; reconciliar antes de usar')
-                    issues.append({'file': path.name, 'reason': 'formato não reconhecido'})
-                    continue
-                actual_sha = sha(data)
-                known_digest = managed_map.get(ident)
-                # Evita falso Conflict por leitura entre o fechamento do arquivo e o commit no SQLite em outro processo.
-                if recovering is None and ((known_digest is None and pending_list) or (known_digest is not None and known_digest != actual_sha)):
-                    time.sleep(0.025)
-                    managed_rows, managed_map, managed_by_path, proposed_by_path, proposed_meta_by_path = self._load_db_state()
+            if not directory.exists():
+                continue
+            dir_res = os.path.normcase(os.path.realpath(directory))
+            if dir_res != vault_resolved_str and not dir_res.startswith(vault_prefix):
+                raise Invalid('pasta de conhecimento redirecionada')
+            try:
+                scandir_iter = os.scandir(directory)
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            with scandir_iter as entries:
+                for entry in entries:
+                    name = entry.name
+                    if not (name.lower().endswith('.md') if is_nt else name.endswith('.md')):
+                        continue
+                    if _is_link_or_junction(entry):
+                        raise Invalid('nota redirecionada')
+                    path = directory / name
+                    if is_nt and getattr(entry.stat(follow_symlinks=False), 'st_reparse_tag', 0) != 0:
+                        file_res = os.path.normcase(os.path.realpath(path))
+                        if not file_res.startswith(vault_prefix):
+                            raise Invalid('nota redirecionada')
+                    rel_path = _nfc(folder + '/' + name)
                     path_owner = managed_by_path.get(rel_path)
                     pending_list = proposed_by_path.get(rel_path)
+                    try:
+                        data = read_exclusive(path); record = decode(data)
+                    except FileNotFoundError:
+                        continue
+                    except (Invalid, ValueError, KeyError, TypeError):
+                        if path_owner is not None:
+                            raise Conflict('edição externa de conhecimento')
+                        if pending_list:
+                            metas = proposed_meta_by_path.get(rel_path, [])
+                            if (recovering is not None and len(metas) == 1
+                                    and isinstance(metas[0], dict)
+                                    and metas[0].get('id') == recovering
+                                    and metas[0].get('revision') == 1):
+                                continue
+                            raise Conflict('criação de conhecimento ainda não confirmada; reconciliar antes de usar')
+                        issues.append({'file': name, 'reason': 'formato não reconhecido'})
+                        continue
+                    ident = record.get('id')
+                    if not isinstance(ident, str) or not ident:
+                        if path_owner is not None:
+                            raise Conflict('edição externa de conhecimento')
+                        if pending_list:
+                            raise Conflict('criação de conhecimento ainda não confirmada; reconciliar antes de usar')
+                        issues.append({'file': name, 'reason': 'formato não reconhecido'})
+                        continue
+                    actual_sha = sha(data)
                     known_digest = managed_map.get(ident)
-                if path_owner is not None and path_owner[0] != ident:
-                    raise Conflict('identidade divergente no caminho controlado')
-                if ident in records:
-                    raise Conflict('identidade duplicada no cofre')
-                if known_digest is None and pending_list and recovering != ident:
-                    raise Conflict('criação de conhecimento ainda não confirmada; reconciliar antes de usar')
-                if known_digest is not None and known_digest != actual_sha:
-                    if recovering != ident:
-                        raise Conflict('edição externa ou efeito pendente; reconciliar antes de usar')
-                    if not pending_list or not any(op_data == data for op_data in pending_list):
-                        raise Conflict('edição externa de conhecimento')
-                records[ident] = record; paths[ident] = path
+                    # Evita falso Conflict por leitura entre o fechamento do arquivo e o commit no SQLite em outro processo.
+                    if recovering is None and ((known_digest is None and pending_list) or (known_digest is not None and known_digest != actual_sha)):
+                        time.sleep(0.025)
+                        managed_rows, managed_map, managed_by_path, proposed_by_path, proposed_meta_by_path = self._load_db_state()
+                        path_owner = managed_by_path.get(rel_path)
+                        pending_list = proposed_by_path.get(rel_path)
+                        known_digest = managed_map.get(ident)
+                    if path_owner is not None and path_owner[0] != ident:
+                        raise Conflict('identidade divergente no caminho controlado')
+                    if ident in records:
+                        raise Conflict('identidade duplicada no cofre')
+                    if known_digest is None and pending_list and recovering != ident:
+                        raise Conflict('criação de conhecimento ainda não confirmada; reconciliar antes de usar')
+                    if known_digest is not None and known_digest != actual_sha:
+                        if recovering != ident:
+                            raise Conflict('edição externa ou efeito pendente; reconciliar antes de usar')
+                        if not pending_list or not any(op_data == data for op_data in pending_list):
+                            raise Conflict('edição externa de conhecimento')
+                    records[ident] = record; paths[ident] = path; rel_paths[ident] = rel_path
         for m_id, m_path, _, _ in managed_rows:
-            norm_m_path = unicodedata.normalize('NFC', m_path.replace('\\', '/'))
-            found_path = paths.get(m_id)
-            if found_path is None or unicodedata.normalize('NFC', found_path.relative_to(self.vault).as_posix()) != norm_m_path:
+            norm_m_path = _nfc(m_path.replace('\\', '/'))
+            if rel_paths.get(m_id) != norm_m_path:
                 raise Conflict('arquivo de conhecimento ausente ou movido externamente; reconciliar antes de usar')
         return records, paths, issues
 
@@ -231,7 +311,8 @@ class Knowledge:
             raise Invalid('ausência explícita não pode contradizer um valor informado')
         for key in ('origin_refs','source_refs','basis_refs','trigger_refs','answer_refs','opposing_refs','alternative_refs','dependency_refs','resolution_refs','personal_basis_refs','external_basis_refs','pattern_basis_refs'):
             if key in payload and not isinstance(payload[key],list): raise Invalid('lista de referências inválida')
-        for ref in refs(payload):
+        payload_refs = refs(payload)
+        for ref in payload_refs:
             if not isinstance(ref, dict) or ref.get('record_id') not in records:
                 raise Invalid('referência inexistente')
             target = records[ref['record_id']]
@@ -240,8 +321,10 @@ class Knowledge:
                 raise Conflict('referência precisa da revisão atual explícita')
             if ref['record_id'] == current_id:
                 raise Invalid('derivação de si próprio não permitida')
-        if kind != 'question' and any(r['record_id'] in self.stale(records) for r in refs(payload)):
-            raise Conflict('base indireta precisa de revalidação')
+        if kind != 'question' and payload_refs:
+            stale_ids = self.stale(records)
+            if any(r['record_id'] in stale_ids for r in payload_refs):
+                raise Conflict('base indireta precisa de revalidação')
         if kind in esquemas.FOLDERS:
             esquemas.validate(kind,payload,records,current_id)
             return
@@ -369,6 +452,10 @@ class Knowledge:
         for record in entries:
             key=_business_key(record['record_type'],record['payload'])
             if key is not None:owners.setdefault(key,set()).add(record['id'])
+        if not owners:
+            if c.execute('SELECT 1 FROM business_reservations LIMIT 1').fetchone():
+                c.execute('DELETE FROM business_reservations')
+            return
         c.execute('DELETE FROM business_reservations')
         for key,identifiers in sorted(owners.items()):
             # NULL bloqueia colisões legadas sem escolher nem modificar uma das identidades.
@@ -408,7 +495,7 @@ class Knowledge:
 
     def apply(self, key, kind, title, payload, ident=None, expected=None, *, review_authorized=False):
         """review_authorized é capacidade interna da revisão humana, nunca um campo vindo do modelo."""
-        if (not isinstance(key, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', key)
+        if (not isinstance(key, str) or not _KEY_RE.fullmatch(key)
                 or not _has_visible_text(title) or len(title) > 120 or any(x in title for x in '[]|#')):
             raise Invalid('chave ou título inválido')
         if type(review_authorized) is not bool or review_authorized and kind!='assertion':
@@ -446,8 +533,7 @@ class Knowledge:
                         pending.extend(r['record_id'] for r in esquemas.derivation_refs(records[dependency]['payload']))
                 now = NOW()
                 if ident:
-                    with self.connect() as read:
-                        managed = read.execute('SELECT path,digest,revision FROM managed WHERE id=?', (ident,)).fetchone()
+                    managed = c.execute('SELECT path,digest,revision FROM managed WHERE id=?', (ident,)).fetchone()
                     if not managed: raise Invalid('registro legado não pode ser sobrescrito por esta extensão')
                     if type(expected) is not int or managed[2] != expected: raise Conflict('revisão esperada não corresponde')
                     record = records[ident]
@@ -459,7 +545,7 @@ class Knowledge:
                     directory = self.vault / FOLDERS[kind]; directory.mkdir(parents=True,exist_ok=True)
                     reserved=[PurePosixPath(row[0].replace('\\', '/')).name for row in c.execute("SELECT path FROM operations WHERE status!='confirmed'").fetchall()
                               if row[0] and PurePosixPath(row[0].replace('\\', '/')).parent.as_posix()==FOLDERS[kind]]
-                    existing_names = [f.name for f in directory.iterdir() if not _is_orphan_tmp(f.name)] + reserved
+                    existing_names = [e.name for e in os.scandir(directory) if not _is_orphan_tmp(e.name)] + reserved
                     path = directory / filename(title, ident, existing_names)
                     record = {'id':ident,'record_type':kind,'schema_version':'0.1','revision':1,'title':title,'created_at':now,'updated_at':now,'created_by':'extensao_conhecimento','access_policy_ref':'proprietario_local','lifecycle_status':'active','payload_format':'brain_json_v1'}
                 self._reserve_business(c,kind,payload,ident)
@@ -506,30 +592,55 @@ class Knowledge:
         return result
 
     def _render(self, record, records, paths):
+        rec_refs = refs(record['payload'])
+        missing_source_ids = list(dict.fromkeys(
+            ref['record_id'] for ref in rec_refs if ref['record_id'] not in paths
+        ))
+        source_filenames = {}
+        if missing_source_ids:
+            placeholders = ','.join('?' * len(missing_source_ids))
+            with self.sources.connect() as c:
+                source_filenames = dict(
+                    c.execute(f'SELECT id, filename FROM records WHERE id IN ({placeholders})', missing_source_ids).fetchall()
+                )
         links = []
-        for ref in refs(record['payload']):
-            target = records[ref['record_id']]
-            if ref['record_id'] in paths:
-                path = paths[ref['record_id']]
+        for ref in rec_refs:
+            rid = ref['record_id']
+            if rid in paths:
+                path = paths[rid]
             else:
-                with self.sources.connect() as c:
-                    filename = c.execute('SELECT filename FROM records WHERE id=?',(ref['record_id'],)).fetchone()[0]
-                path = self.sources.folder / filename
+                path = self.sources.folder / source_filenames[rid]
             links.append('[['+path.relative_to(self.vault).with_suffix('').as_posix()+']]')
         return render(record) + ('\n## Navegação derivada\n\n'+'\n'.join('- '+x for x in dict.fromkeys(links))+'\n').encode('utf-8')
 
     def stale(self, records):
-        invalid = {ident for ident,record in records.items() if record['payload'].get('score_validity_status') in ('invalid','needs_revalidation') or record['payload'].get('coverage_status')=='needs_revalidation'}
+        invalid = set()
+        dependents = {}
         for ident, record in records.items():
-            if record['record_type'] == 'source': continue
-            for ref in refs(record['payload']):
-                if record['record_type']=='question' and ref in record['payload'].get('trigger_refs',[]):continue
-                other = records.get(ref.get('record_id'))
-                if not other or ('revision' in ref and ref['revision'] != other['revision']): invalid.add(ident)
-        for _ in range(len(records)):
-            new = {i for i,n in records.items() if any(r.get('record_id') in invalid for r in refs(n['payload']))}
-            if new <= invalid: break
-            invalid |= new
+            payload = record['payload']
+            if payload.get('score_validity_status') in ('invalid', 'needs_revalidation') or payload.get('coverage_status') == 'needs_revalidation':
+                invalid.add(ident)
+            rec_refs = refs(payload)
+            is_source = record['record_type'] == 'source'
+            triggers = payload.get('trigger_refs', ()) if record['record_type'] == 'question' else None
+            for ref in rec_refs:
+                target_id = ref.get('record_id')
+                if target_id is not None:
+                    dependents.setdefault(target_id, []).append(ident)
+                if is_source:
+                    continue
+                if triggers is not None and ref in triggers:
+                    continue
+                other = records.get(target_id)
+                if not other or ('revision' in ref and ref['revision'] != other['revision']):
+                    invalid.add(ident)
+        queue = deque(invalid)
+        while queue:
+            cur = queue.popleft()
+            for dep in dependents.get(cur, ()):
+                if dep not in invalid:
+                    invalid.add(dep)
+                    queue.append(dep)
         return invalid
 
     def audit(self):
@@ -820,17 +931,33 @@ class Knowledge:
             ],
         }
 
+    @contextmanager
+    def _reuse_snapshot(self, records, stale, issues, *, persist_log=True):
+        local = self._search_local
+        prev = getattr(local, 'snapshot', None)
+        local.snapshot = (records, stale, issues, persist_log)
+        try:
+            yield
+        finally:
+            local.snapshot = prev
+
     def search(self, query, limit=12, depth=1):
         if (not isinstance(query, str) or not query.strip() or len(query)>500
                 or type(limit) is not int or not 1<=limit<=50
                 or type(depth) is not int or not 0<=depth<=2):
             raise Invalid('busca fora dos limites')
-        records, _, issues = self.catalog(); tokens=set(re.findall(r'\w+',norm(query)))
-        stale=self.stale(records)
+        snap = getattr(self._search_local, 'snapshot', None)
+        if snap is not None:
+            records, stale, issues, persist_log = snap
+        else:
+            records, _, issues = self.catalog()
+            stale = self.stale(records)
+            persist_log = True
+        tokens=set(_WORD_RE.findall(norm(query)))
         ranked=[]
         for ident,record in records.items():
             if ident in stale: continue
-            words=set(re.findall(r'\w+',norm(record['title']+' '+canon(record['payload']))))
+            words=set(_WORD_RE.findall(norm(record['title']+' '+canon(record['payload']))))
             score=len(tokens & words)
             if score: ranked.append((score,ident))
         ranked.sort(key=lambda pair:(-pair[0],pair[1])); ordered=[i for _,i in ranked[:limit]]
@@ -838,21 +965,21 @@ class Knowledge:
         for _ in range(depth):
             related=set()
             for ident,record in records.items():
-                targets={r.get('record_id') for r in refs(record['payload'])}
                 if ident in stale: continue
+                targets={r.get('record_id') for r in refs(record['payload'])}
                 if ident in frontier: related |= (targets & records.keys()) - stale
                 if targets & frontier: related.add(ident)
             additions=sorted(related-selected)[:max(0,limit-len(selected))]
             ordered.extend(additions);selected.update(additions);frontier=set(additions)
-        stale=self.stale(records)
         result={'status':'ok','mode':'lexical_and_graph','results':[{'id':i,'title':records[i]['title'],'revision':records[i]['revision'],'record_type':records[i]['record_type'],'validity':'current_within_scope'} for i in ordered],'issues':issues,'complete':False,'stop_reason':'bounded_retrieval','limits':'Sem vetores; relevância e suficiência exigem avaliação da IA.'}
         ident=str(uuid.uuid4());result['search_id']=ident
-        with self.connect() as c:c.execute('INSERT INTO searches VALUES(?,?,?,?)',(ident,NOW(),query,canon(result)))
+        if persist_log:
+            with self.connect() as c:c.execute('INSERT INTO searches VALUES(?,?,?,?)',(ident,NOW(),query,canon(result)))
         return result
 
     def contribution(self, key, title, original, extractions):
         """Entrega parcial explícita; repetir o mesmo pedido retoma sem duplicar."""
-        if not isinstance(key, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,60}',key) or not isinstance(extractions,list) or len(extractions)>20:
+        if not isinstance(key, str) or not _CONTRIB_KEY_RE.fullmatch(key) or not isinstance(extractions,list) or len(extractions)>20:
             raise Invalid('pedido de contribuição fora dos limites')
         for item in extractions:
             if not isinstance(item,dict) or not {'tipo','titulo','payload'} <= item.keys():raise Invalid('extração incompleta')

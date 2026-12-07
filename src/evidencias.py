@@ -15,6 +15,9 @@ SCOPE = 'proprietario_local'
 MAX_BYTES = 4_000_000
 OBJECTIVE_KINDS = {'field', 'sum', 'chain'}
 MISSING_ERRORS = {'missing_evidence', 'missing_citation_evidence'}
+_UNSET = object()
+_OP_KEY_RE = re.compile(r'[A-Za-z0-9_-]{1,80}')
+_HEX64_RE = re.compile(r'[a-f0-9]{64}')
 
 
 def encoded(value):
@@ -26,9 +29,7 @@ def digest(value):
     return hashlib.sha256(encoded(value)).hexdigest()
 
 
-def snapshot(sources, scope=SCOPE):
-    knowledge = Knowledge(sources)
-    records, _, issues = knowledge.catalog()
+def _snapshot_from_catalog(knowledge, records, issues, scope=SCOPE):
     if issues:
         raise Conflict('catálogo com problemas estruturais impede a verificação')
     stale = knowledge.stale(records)
@@ -44,6 +45,18 @@ def snapshot(sources, scope=SCOPE):
         'policy': {'transitive_predicates': ['requires', 'precedes'], 'max_claims': 64},
     }
     return records, manifest, digest(manifest), generation
+
+
+def snapshot(sources, scope=SCOPE, knowledge=None, catalog_data=None):
+    knowledge = knowledge if knowledge is not None else Knowledge(sources)
+    if catalog_data is not None:
+        if len(catalog_data) == 3:
+            records, _, issues = catalog_data
+        else:
+            records, issues = catalog_data
+    else:
+        records, _, issues = knowledge.catalog()
+    return _snapshot_from_catalog(knowledge, records, issues, scope=scope)
 
 
 def render(claims):
@@ -121,8 +134,8 @@ def summary(receipt, verdict):
 
 
 def inspect_response(sources, operation_key, draft, context_ids=None,
-                     max_context=8, expected_generation=None, scope=SCOPE):
-    if not isinstance(operation_key, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', operation_key):
+                     max_context=8, expected_generation=None, scope=SCOPE, *, knowledge=None):
+    if not isinstance(operation_key, str) or not _OP_KEY_RE.fullmatch(operation_key):
         raise Invalid('chave de verificação inválida')
     if not isinstance(draft, dict) or not isinstance(draft.get('answer'), str):
         raise Invalid('resposta estruturada inválida')
@@ -130,20 +143,23 @@ def inspect_response(sources, operation_key, draft, context_ids=None,
         raise Invalid('limite de evidências inválido')
     if draft.get('answer_format', 'free_text') not in ('free_text', 'controlled'):
         raise Invalid('formato da resposta desconhecido')
-    identity=None
+    identity = None
+    cat_records = None
+    cat_issues = None
     if draft.get('citations'):
-        from atribuicao import check_answer,owner_id
-        records=Knowledge(sources).catalog()[0]
-        identity=check_answer(draft['answer'],draft['citations'],records,owner_id(sources.root,records))
-        if identity['status']=='rejected':
-            return {'status':'rejected','answer_verified':False,'claims_verified':False,'route':'identity_attribution',
-                    'receipt_id':None,'errors':['identity_attribution_conflict'],'identity_check':identity}
+        from atribuicao import check_answer, owner_id
+        knowledge = knowledge if knowledge is not None else Knowledge(sources)
+        cat_records, _, cat_issues = knowledge.catalog()
+        identity = check_answer(draft['answer'], draft['citations'], cat_records, owner_id(sources.root, cat_records))
+        if identity['status'] == 'rejected':
+            return {'status': 'rejected', 'answer_verified': False, 'claims_verified': False, 'route': 'identity_attribution',
+                    'receipt_id': None, 'errors': ['identity_attribution_conflict'], 'identity_check': identity}
     claims = draft.get('claims')
     if claims is None or claims == []:
         if draft.get('answer_format') == 'controlled':
             raise Invalid('resposta controlada exige alegações')
         return {'status': 'not_requested', 'answer_verified': False, 'claims_verified': False,
-                'route': 'legacy_free_text', 'receipt_id': None, 'identity_check':identity}
+                'route': 'legacy_free_text', 'receipt_id': None, 'identity_check': identity}
     if not isinstance(claims, list) or len(claims) > 64 or any(not isinstance(c, dict) for c in claims):
         raise Invalid('alegações fora do contrato')
     if any(not isinstance(c.get('refs', []), list) for c in claims):
@@ -165,9 +181,16 @@ def inspect_response(sources, operation_key, draft, context_ids=None,
         old = read_json(path)
         if old['request_fingerprint'] != fingerprint:
             raise Conflict('chave de verificação reutilizada com outro pedido')
-        return read_receipt(sources, ident, scope)
+        if cat_records is not None:
+            snap = _snapshot_from_catalog(knowledge, cat_records, cat_issues, scope=scope)
+            return read_receipt(sources, ident, scope, snapshot_data=snap, knowledge=knowledge)
+        return read_receipt(sources, ident, scope, knowledge=knowledge)
 
-    records, manifest, anchor, generation = snapshot(sources, scope)
+    knowledge = knowledge if knowledge is not None else Knowledge(sources)
+    if cat_records is not None:
+        records, manifest, anchor, generation = _snapshot_from_catalog(knowledge, cat_records, cat_issues, scope=scope)
+    else:
+        records, manifest, anchor, generation = snapshot(sources, scope, knowledge=knowledge)
     if expected_generation is not None and generation != expected_generation:
         raise Conflict('contexto mudou antes da verificação da resposta')
     context = prepare_manifest(manifest, anchor, scope)
@@ -189,7 +212,7 @@ def inspect_response(sources, operation_key, draft, context_ids=None,
         else:
             route = 'unverifiable'
 
-    latest = snapshot(sources, scope)
+    latest = snapshot(sources, scope, knowledge=knowledge)
     if latest[2] != anchor:
         raise Conflict('base mudou durante a verificação da resposta')
     receipt = {
@@ -208,6 +231,7 @@ def inspect_response(sources, operation_key, draft, context_ids=None,
     # Conferir repetição concorrente sob uma identidade estável.
     from nucleo import exclusive
     lock_path = path.with_suffix('.lock')
+    wrote_new = False
     with exclusive(lock_path, create=not lock_path.exists()):
         if path.exists():
             current = read_json(path)
@@ -215,11 +239,14 @@ def inspect_response(sources, operation_key, draft, context_ids=None,
                 raise Conflict('pedido de verificação concorrente divergiu')
         else:
             atomic_json(path, receipt)
-    return read_receipt(sources, ident, scope)
+            wrote_new = True
+    if wrote_new:
+        return read_receipt(sources, ident, scope, snapshot_data=latest, knowledge=knowledge, _context=context)
+    return read_receipt(sources, ident, scope, knowledge=knowledge)
 
 
-def read_receipt(sources, ident, scope=SCOPE):
-    if not isinstance(ident, str) or not re.fullmatch('[a-f0-9]{64}', ident):
+def read_receipt(sources, ident, scope=SCOPE, *, snapshot_data=None, knowledge=None, _context=None, _owner=_UNSET):
+    if not isinstance(ident, str) or not _HEX64_RE.fullmatch(ident):
         raise Invalid('identificador de comprovante inválido')
     path = safe_folder(sources, 'respostas') / (ident + '.json')
     if not path.exists():
@@ -227,17 +254,64 @@ def read_receipt(sources, ident, scope=SCOPE):
     receipt = read_json(path)
     if receipt.get('id') != ident or receipt.get('scope') != scope:
         raise Conflict('identidade ou escopo do comprovante divergiu')
-    records, manifest, anchor, generation = snapshot(sources, scope)
+    if snapshot_data is not None:
+        records, manifest, anchor, generation = snapshot_data
+    else:
+        records, manifest, anchor, generation = snapshot(sources, scope, knowledge=knowledge)
     if receipt['manifest_anchor'] != anchor or receipt['generation'] != generation:
         return {'status': 'stale', 'receipt_id': ident, 'route': 'revalidation_required',
                 'answer_verified': False, 'claims_verified': False}
     if receipt['packet'].get('citations'):
-        from atribuicao import check_answer,owner_id
-        identity=check_answer(receipt['packet'].get('response_text',''),receipt['packet']['citations'],records,owner_id(sources.root,records))
-        if identity['status']=='rejected':
-            return {'status':'rejected','receipt_id':ident,'route':'identity_attribution',
-                    'answer_verified':False,'claims_verified':False,'errors':['identity_attribution_conflict'],'identity_check':identity}
-    context = prepare_manifest(manifest, anchor, scope)
+        from atribuicao import check_answer, owner_id
+        owner = owner_id(sources.root, records) if _owner is _UNSET else _owner
+        identity = check_answer(receipt['packet'].get('response_text', ''), receipt['packet']['citations'], records, owner)
+        if identity['status'] == 'rejected':
+            return {'status': 'rejected', 'receipt_id': ident, 'route': 'identity_attribution',
+                    'answer_verified': False, 'claims_verified': False, 'errors': ['identity_attribution_conflict'], 'identity_check': identity}
+    context = _context if _context is not None else prepare_manifest(manifest, anchor, scope)
     verdict = verify(receipt['packet'], anchor, scope, context)
     # A decisão é recalculada pelo checker, sem confiar num parecer salvo em disco.
     return summary(receipt, verdict)
+
+
+def read_receipts(sources, idents, scope=SCOPE, *, snapshot_data=None, knowledge=None, catalog_data=None):
+    """Revalida múltiplos comprovantes contra um único snapshot fresco do catálogo."""
+    ident_list = list(idents)
+    if not ident_list:
+        return {}
+    if snapshot_data is not None:
+        snap = snapshot_data
+    else:
+        snap = snapshot(sources, scope, knowledge=knowledge, catalog_data=catalog_data)
+    records, manifest, anchor, generation = snap
+    folder = safe_folder(sources, 'respostas')
+    context = None
+    owner = _UNSET
+    results = {}
+    for ident in ident_list:
+        if not isinstance(ident, str) or not _HEX64_RE.fullmatch(ident):
+            raise Invalid('identificador de comprovante inválido')
+        path = folder / (ident + '.json')
+        if not path.exists():
+            raise Invalid('comprovante inexistente')
+        receipt = read_json(path)
+        if receipt.get('id') != ident or receipt.get('scope') != scope:
+            raise Conflict('identidade ou escopo do comprovante divergiu')
+        if receipt['manifest_anchor'] != anchor or receipt['generation'] != generation:
+            results[ident] = {'status': 'stale', 'receipt_id': ident, 'route': 'revalidation_required',
+                              'answer_verified': False, 'claims_verified': False}
+            continue
+        if receipt['packet'].get('citations'):
+            from atribuicao import check_answer, owner_id
+            if owner is _UNSET:
+                owner = owner_id(sources.root, records)
+            identity = check_answer(receipt['packet'].get('response_text', ''), receipt['packet']['citations'], records, owner)
+            if identity['status'] == 'rejected':
+                results[ident] = {'status': 'rejected', 'receipt_id': ident, 'route': 'identity_attribution',
+                                  'answer_verified': False, 'claims_verified': False, 'errors': ['identity_attribution_conflict'], 'identity_check': identity}
+                continue
+        if context is None:
+            context = prepare_manifest(manifest, anchor, scope)
+        verdict = verify(receipt['packet'], anchor, scope, context)
+        results[ident] = summary(receipt, verdict)
+    return results

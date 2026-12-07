@@ -38,8 +38,11 @@ Deterministic evaluation across **28 concrete failure cases** spanning 4 failure
 | **Replay Drift Rate** (across restarts & edits) | **100.0%** (7/7) | **0.0%** (0/7) | 7 |
 | **Overall Epistemic Failure Rate** | **100.0%** | **0.0%** | 28 |
 | **Extra LLM Calls Required** | **0** | **0** | — |
-| **Latency P50 / P95 (per case)** | 0.20 ms / 0.86 ms | 79.43 ms / 701.89 ms | 28 |
+| **Multi-Step Workflow Latency P50 / P95** *(1–8 chained ops/case)* | 0.20 ms / 0.96 ms *(RAM-only)* | 58.98 ms / 518.14 ms *(ACID disk)* | 28 |
+| **Single-Op P50** *(Firewall / Warm Recall / ACID Write)* | — / — / 19.80 ms *(SQLite `FULL`)* | 8.84 ms / 31.66 ms / 61.32 ms | 5 runs |
 | **Positive Controls Passed** | — | **4/4** | 4 |
+
+> **Latency note:** Workflow P50/P95 spans 1-op checks up to 7–8 chained ACID disk writes + client restarts against a volatile in-memory `dict` baseline. On the same disk, plain SQLite `PRAGMA synchronous=FULL` Baseline RAG already takes **19.80 ms** per single write and **65.88 ms** for the 4-op `stale-01` workflow while still leaking **100.0%** of stale summaries; EMC delivers **0.0% leaks** at **8.84 ms** firewall rejection, **31.66 ms** warm / **36.24 ms** cold recall, **40.10 ms** `lab-assurance-2` proof (**11.57 ms** replay), **61.32 ms** durable write, and **105.60 ms** rectify + cascade (see [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md)).
 
 Reproduce locally (isolated temp workspaces under `testes_temporarios/`, auto-cleaned on exit):
 ```bash

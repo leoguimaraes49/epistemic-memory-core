@@ -814,7 +814,7 @@ class EpistemicMemoryClient:
 
         self._check_access()
         self.ops_db = self.system_root / "estado" / "sdk_operacoes.sqlite3"
-        self._ensure_ops_db()
+        self._ops_db_ready = False
         self.knowledge = Knowledge(self.store)
         self.embedder = _resolve_embedder(enable_embeddings)
 
@@ -839,7 +839,12 @@ class EpistemicMemoryClient:
         if owner_person_id is not None:
             self.set_owner_person(owner_person_id)
 
-        self.retrieval = Retrieval(self.store, embedder=self.embedder, scope=self.scope)
+        self.retrieval = Retrieval(
+            self.store,
+            embedder=self.embedder,
+            scope=self.scope,
+            knowledge=self.knowledge,
+        )
         self.retriever = self.retrieval
 
     @classmethod
@@ -927,43 +932,63 @@ class EpistemicMemoryClient:
                 "Acesso ao conteúdo desabilitado na configuração local (CEREBRO_PESSOAL_ACESSO!=permitido)."
             )
 
+    _OPS_DB_DDL = """
+        CREATE TABLE IF NOT EXISTS sdk_operation_receipts (
+            domain TEXT NOT NULL,
+            operation_key TEXT NOT NULL,
+            request_fingerprint TEXT NOT NULL,
+            record_id TEXT NOT NULL,
+            revision INTEGER NOT NULL,
+            receipt_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (domain, operation_key)
+        )
+    """
+
     @contextmanager
-    def _connect_ops_db(self):
+    def _connect_ops_db(self, *, readonly: bool = False):
+        if readonly:
+            conn = sqlite3.connect(self.ops_db, timeout=15, isolation_level=None)
+            try:
+                yield conn
+            finally:
+                conn.close()
+            return
+
         self.ops_db.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(self.ops_db, timeout=15)
+        existed = self.ops_db.is_file()
+        conn = sqlite3.connect(self.ops_db, timeout=15, isolation_level=None)
         conn.execute("PRAGMA synchronous=FULL")
         conn.execute("PRAGMA secure_delete=ON")
         try:
-            with conn:
-                conn.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS sdk_operation_receipts (
-                        domain TEXT NOT NULL,
-                        operation_key TEXT NOT NULL,
-                        request_fingerprint TEXT NOT NULL,
-                        record_id TEXT NOT NULL,
-                        revision INTEGER NOT NULL,
-                        receipt_json TEXT NOT NULL,
-                        created_at TEXT NOT NULL,
-                        PRIMARY KEY (domain, operation_key)
-                    )
-                    """
-                )
-                yield conn
+            yield conn, not (self._ops_db_ready and existed)
         finally:
             conn.close()
 
     def _ensure_ops_db(self) -> None:
         if (self.system_root / "estado").is_dir():
-            with self._connect_ops_db():
-                pass
+            with self._connect_ops_db(readonly=False) as (conn, _):
+                conn.execute("BEGIN IMMEDIATE")
+                try:
+                    conn.execute(self._OPS_DB_DDL)
+                    conn.execute("COMMIT")
+                    self._ops_db_ready = True
+                except BaseException:
+                    if conn.in_transaction:
+                        conn.execute("ROLLBACK")
+                    raise
 
     def _load_op_receipt(self, domain: str, operation_key: str) -> tuple[str, dict[str, Any]] | None:
-        with self._connect_ops_db() as conn:
-            row = conn.execute(
-                "SELECT request_fingerprint, receipt_json FROM sdk_operation_receipts WHERE domain=? AND operation_key=?",
-                (domain, operation_key),
-            ).fetchone()
+        if not self.ops_db.is_file():
+            return None
+        with self._connect_ops_db(readonly=True) as conn:
+            try:
+                row = conn.execute(
+                    "SELECT request_fingerprint, receipt_json FROM sdk_operation_receipts WHERE domain=? AND operation_key=?",
+                    (domain, operation_key),
+                ).fetchone()
+            except sqlite3.OperationalError:
+                return None
         if not row:
             return None
         return str(row[0]), json.loads(row[1])
@@ -986,20 +1011,38 @@ class EpistemicMemoryClient:
             separators=(",", ":"),
             allow_nan=False,
         )
-        with self._connect_ops_db() as conn:
+        with self._connect_ops_db(readonly=False) as (conn, needs_ddl):
             conn.execute("BEGIN IMMEDIATE")
-            existing = conn.execute(
-                "SELECT request_fingerprint, receipt_json FROM sdk_operation_receipts WHERE domain=? AND operation_key=?",
-                (domain, operation_key),
-            ).fetchone()
-            if existing:
-                if existing[0] != request_fingerprint:
-                    raise Conflict("chave reutilizada para outro pedido")
-                return json.loads(existing[1])
-            conn.execute(
-                "INSERT INTO sdk_operation_receipts VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (domain, operation_key, request_fingerprint, record_id, revision, serialized, NOW()),
-            )
+            try:
+                if needs_ddl:
+                    conn.execute(self._OPS_DB_DDL)
+                try:
+                    existing = conn.execute(
+                        "SELECT request_fingerprint, receipt_json FROM sdk_operation_receipts WHERE domain=? AND operation_key=?",
+                        (domain, operation_key),
+                    ).fetchone()
+                except sqlite3.OperationalError:
+                    conn.execute(self._OPS_DB_DDL)
+                    existing = conn.execute(
+                        "SELECT request_fingerprint, receipt_json FROM sdk_operation_receipts WHERE domain=? AND operation_key=?",
+                        (domain, operation_key),
+                    ).fetchone()
+                if existing:
+                    conn.execute("ROLLBACK")
+                    self._ops_db_ready = True
+                    if existing[0] != request_fingerprint:
+                        raise Conflict("chave reutilizada para outro pedido")
+                    return json.loads(existing[1])
+                conn.execute(
+                    "INSERT INTO sdk_operation_receipts VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (domain, operation_key, request_fingerprint, record_id, revision, serialized, NOW()),
+                )
+                conn.execute("COMMIT")
+                self._ops_db_ready = True
+            except BaseException:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
         return json.loads(serialized)
 
     def _read_source_revision_snapshot(self, record_id: str, rev: int) -> dict[str, Any]:
@@ -1149,29 +1192,79 @@ class EpistemicMemoryClient:
         if live is None:
             return None
         target_rev = rev if (type(rev) is int and rev >= 1) else int(live.get("revision", 1))
+        if live.get("revision") == target_rev:
+            return live
         try:
             if live.get("record_type") == "source":
                 return self._read_source_revision_snapshot(record_id, target_rev)["record"]
             return self._read_knowledge_revision_snapshot(record_id, target_rev)["record"]
         except Exception:
-            return live if live.get("revision") == target_rev else None
+            return None
+
+    def _read_anchor_timestamp(self, record_id: str, rev: int) -> str | None:
+        """Lê `updated_at`/`created_at` de uma revisão ancorada sem varrer todo o cofre."""
+        with self.store.connect() as conn:
+            in_sources = conn.execute("SELECT 1 FROM records WHERE id=?", (record_id,)).fetchone()
+        if in_sources:
+            try:
+                rec = self._read_source_revision_snapshot(record_id, rev)["record"]
+                return rec.get("updated_at") or rec.get("created_at")
+            except Exception:
+                pass
+        with self.knowledge.connect() as conn:
+            in_managed = conn.execute("SELECT 1 FROM managed WHERE id=?", (record_id,)).fetchone()
+        if in_managed:
+            try:
+                rec = self._read_knowledge_revision_snapshot(record_id, rev)["record"]
+                return rec.get("updated_at") or rec.get("created_at")
+            except Exception:
+                pass
+        records, _, _ = self.knowledge.catalog()
+        anchor_rec = self._try_read_record_at_revision(record_id, rev, records) or records.get(record_id, {})
+        return anchor_rec.get("updated_at") or anchor_rec.get("created_at")
 
     def _is_knowledge_op_confirmed(self, key: str) -> bool:
         with self.knowledge.connect() as conn:
             row = conn.execute("SELECT status FROM operations WHERE key=?", (key,)).fetchone()
         return bool(row and row[0] == "confirmed")
 
-    def _build_source_current_state(self, record_id: str) -> dict[str, Any]:
-        with self.store.connect() as conn:
-            row = conn.execute("SELECT revision FROM records WHERE id=?", (record_id,)).fetchone()
-        if not row:
-            from nucleo import Invalid
+    def _confirmed_knowledge_ops(self, keys: Sequence[str]) -> set[str]:
+        if not keys:
+            return set()
+        placeholders = ",".join("?" for _ in keys)
+        with self.knowledge.connect() as conn:
+            rows = conn.execute(
+                f"SELECT key FROM operations WHERE status='confirmed' AND key IN ({placeholders})",
+                tuple(keys),
+            ).fetchall()
+        return {str(row[0]) for row in rows}
 
-            raise Invalid("registro não encontrado")
-        live_snap = self._read_source_revision_snapshot(record_id, int(row[0]))
-        records, _, _ = self.knowledge.catalog()
-        stale_set = self.knowledge.stale(records)
-        radius = self.blast_radius(record_id, include_receipts=True)
+    def _build_source_current_state(
+        self,
+        record_id: str,
+        *,
+        live_snap: dict[str, Any] | None = None,
+        records: Mapping[str, Any] | None = None,
+        stale_set: set[str] | None = None,
+        issues: list[Any] | None = None,
+        radius: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if live_snap is None:
+            with self.store.connect() as conn:
+                row = conn.execute("SELECT revision FROM records WHERE id=?", (record_id,)).fetchone()
+            if not row:
+                from nucleo import Invalid
+
+                raise Invalid("registro não encontrado")
+            live_snap = self._read_source_revision_snapshot(record_id, int(row[0]))
+        if records is None:
+            records, _, issues = self.knowledge.catalog()
+        if stale_set is None:
+            stale_set = self.knowledge.stale(records)
+        if radius is None:
+            radius = self._blast_radius_from_catalog(
+                records, stale_set, list(issues or []), record_id, include_receipts=True
+            )
         sorted_stale = sorted(stale_set)
         return {
             "current_revision": live_snap["revision"],
@@ -1184,16 +1277,31 @@ class EpistemicMemoryClient:
             "currently_stale_receipt_ids": list(radius["stale_receipt_ids"]),
         }
 
-    def _build_knowledge_current_state(self, record_id: str) -> dict[str, Any]:
-        records, _, _ = self.knowledge.catalog()
+    def _build_knowledge_current_state(
+        self,
+        record_id: str,
+        *,
+        live_snap: dict[str, Any] | None = None,
+        records: Mapping[str, Any] | None = None,
+        stale_set: set[str] | None = None,
+        issues: list[Any] | None = None,
+        radius: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if records is None:
+            records, _, issues = self.knowledge.catalog()
         if record_id not in records:
             from nucleo import Invalid
 
             raise Invalid("registro inexistente")
-        live_rev = int(records[record_id]["revision"])
-        live_snap = self._read_knowledge_revision_snapshot(record_id, live_rev)
-        stale_set = self.knowledge.stale(records)
-        radius = self.blast_radius(record_id, include_receipts=True)
+        if live_snap is None:
+            live_rev = int(records[record_id]["revision"])
+            live_snap = self._read_knowledge_revision_snapshot(record_id, live_rev)
+        if stale_set is None:
+            stale_set = self.knowledge.stale(records)
+        if radius is None:
+            radius = self._blast_radius_from_catalog(
+                records, stale_set, list(issues or []), record_id, include_receipts=True
+            )
         sorted_stale = sorted(stale_set)
         return {
             "current_revision": live_snap["revision"],
@@ -1204,6 +1312,46 @@ class EpistemicMemoryClient:
             "currently_suspended_ids": list(radius["suspended_ids"]),
             "total_stale_records": len(sorted_stale),
             "currently_stale_receipt_ids": list(radius["stale_receipt_ids"]),
+        }
+
+    def _build_decision_current_state(
+        self,
+        dec_id: str,
+        ana_id: str,
+        *,
+        dec_snap: dict[str, Any] | None = None,
+        ana_snap: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        from nucleo import Invalid
+
+        records, _, issues = self.knowledge.catalog()
+        if dec_id not in records or ana_id not in records:
+            raise Invalid("registro inexistente")
+        stale_set = self.knowledge.stale(records)
+        dec_live_rev = int(records[dec_id]["revision"])
+        ana_live_rev = int(records[ana_id]["revision"])
+        dec_live = (
+            dec_snap
+            if (dec_snap is not None and dec_snap["revision"] == dec_live_rev)
+            else self._read_knowledge_revision_snapshot(dec_id, dec_live_rev)
+        )
+        ana_live = (
+            ana_snap
+            if (ana_snap is not None and ana_snap["revision"] == ana_live_rev)
+            else self._read_knowledge_revision_snapshot(ana_id, ana_live_rev)
+        )
+        dec_current = self._build_knowledge_current_state(
+            dec_id,
+            live_snap=dec_live,
+            records=records,
+            stale_set=stale_set,
+            issues=issues,
+        )
+        return {
+            **dec_current,
+            "analysis_current_revision": ana_live["revision"],
+            "analysis_current_sha256": ana_live["sha256"],
+            "analysis_validity": "needs_revalidation" if ana_id in stale_set else "current_within_scope",
         }
 
     def _infer_historical_suspended_for_source(
@@ -1360,36 +1508,24 @@ class EpistemicMemoryClient:
             text=content,
             source_metadata=metadata,
         )
-        sdk_fp = _canonical_fingerprint(
-            {"op": "remember_source", "title": title, "content": content, "metadata": metadata}
-        )
-        cached = self._load_op_receipt("source", op_key)
-        if cached is not None:
-            stored_fp, historical_receipt = cached
-            if stored_fp != sdk_fp:
-                raise Conflict("chave reutilizada para outro pedido")
-        else:
-            snap = self._read_source_revision_snapshot(res["id"], int(res["revision"]))
-            historical_receipt = self._save_op_receipt(
-                "source",
-                op_key,
-                sdk_fp,
-                res["id"],
-                int(res["revision"]),
-                {
-                    "status": res["status"],
-                    "id": res["id"],
-                    "revision": int(res["revision"]),
-                    "sha256": snap["sha256"],
-                    "rev_ref": {"record_id": res["id"], "revision": int(res["revision"])},
-                    "revision_count_at_operation": int(res["revision"]),
-                    "operation_key": op_key,
-                },
-            )
+        rev = int(res["revision"])
+        snap = self._read_source_revision_snapshot(res["id"], rev)
+        historical_receipt: dict[str, Any] = {
+            "status": res["status"],
+            "id": res["id"],
+            "revision": rev,
+            "sha256": snap["sha256"],
+            "rev_ref": {"record_id": res["id"], "revision": rev},
+            "revision_count_at_operation": rev,
+            "operation_key": op_key,
+        }
         return {
-            **copy.deepcopy(historical_receipt),
+            **historical_receipt,
             "replayed": bool(was_confirmed),
-            "current_state": self._build_source_current_state(res["id"]),
+            "current_state": self._build_source_current_state(
+                res["id"],
+                live_snap=(snap if snap["revision"] == snap["current_revision"] else None),
+            ),
         }
 
     def rectify_source(
@@ -1442,7 +1578,12 @@ class EpistemicMemoryClient:
                 "source_metadata": source_metadata,
             }
         )
-        cached = self._load_op_receipt("source", op_key)
+        cached = self._load_op_receipt("source", op_key) if was_confirmed else None
+        reused_live_snap: dict[str, Any] | None = None
+        reused_records: Mapping[str, Any] | None = None
+        reused_stale: set[str] | None = None
+        reused_issues: list[Any] | None = None
+        reused_radius: dict[str, Any] | None = None
         if cached is not None:
             stored_fp, historical_receipt = cached
             if stored_fp != sdk_fp:
@@ -1451,9 +1592,16 @@ class EpistemicMemoryClient:
             to_rev = int(updated["revision"])
             old_snap = self._read_source_revision_snapshot(record_id, expected_revision)
             new_snap = self._read_source_revision_snapshot(record_id, to_rev)
-            diff_lines = self._source_revision_diff(record_id, expected_revision, to_rev)
-            after_records, _, _ = self.knowledge.catalog()
+            diff_lines = self._diff_contents(
+                old_snap["content"], new_snap["content"], expected_revision, to_rev
+            )
+            after_records, _, after_issues = self.knowledge.catalog()
             after_stale = self.knowledge.stale(after_records)
+            reused_records = after_records
+            reused_stale = after_stale
+            reused_issues = after_issues
+            if new_snap["revision"] == new_snap["current_revision"]:
+                reused_live_snap = new_snap
             if not was_confirmed:
                 newly_suspended = sorted(after_stale - before_stale)
                 newly_suspended_records = [
@@ -1467,7 +1615,10 @@ class EpistemicMemoryClient:
                     for rid in newly_suspended
                     if rid in after_records
                 ]
-                radius = self.blast_radius(record_id, include_receipts=True)
+                radius = self._blast_radius_from_catalog(
+                    after_records, after_stale, after_issues, record_id, include_receipts=True
+                )
+                reused_radius = radius
                 total_stale_at_op = len(after_stale)
                 stale_receipts_at_op = list(radius["stale_receipt_ids"])
             else:
@@ -1509,21 +1660,32 @@ class EpistemicMemoryClient:
         return {
             **copy.deepcopy(historical_receipt),
             "replayed": bool(was_confirmed),
-            "current_state": self._build_source_current_state(record_id),
+            "current_state": self._build_source_current_state(
+                record_id,
+                live_snap=reused_live_snap,
+                records=reused_records,
+                stale_set=reused_stale,
+                issues=reused_issues,
+                radius=reused_radius,
+            ),
         }
 
-    def _source_revision_diff(self, record_id: str, old_rev: int, new_rev: int) -> list[str]:
-        old_snap = self._read_source_revision_snapshot(record_id, old_rev)
-        new_snap = self._read_source_revision_snapshot(record_id, new_rev)
+    @staticmethod
+    def _diff_contents(old_content: str, new_content: str, old_rev: int, new_rev: int) -> list[str]:
         return list(
             difflib.unified_diff(
-                old_snap["content"].splitlines(),
-                new_snap["content"].splitlines(),
+                old_content.splitlines(),
+                new_content.splitlines(),
                 fromfile=f"revisao_{old_rev}",
                 tofile=f"revisao_{new_rev}",
                 lineterm="",
             )
         )
+
+    def _source_revision_diff(self, record_id: str, old_rev: int, new_rev: int) -> list[str]:
+        old_snap = self._read_source_revision_snapshot(record_id, old_rev)
+        new_snap = self._read_source_revision_snapshot(record_id, new_rev)
+        return self._diff_contents(old_snap["content"], new_snap["content"], old_rev, new_rev)
 
     def register_entity(
         self,
@@ -1570,45 +1732,30 @@ class EpistemicMemoryClient:
         res = self.knowledge.apply(
             op_key, "entity", title, payload, ident=record_id, expected=expected_revision
         )
-        sdk_fp = _canonical_fingerprint(
-            {
-                "op": "register_entity",
-                "title": title,
-                "payload": payload,
-                "record_id": record_id,
-                "expected_revision": expected_revision,
-            }
-        )
-        cached = self._load_op_receipt("knowledge", op_key)
-        if cached is not None:
-            stored_fp, historical_receipt = cached
-            if stored_fp != sdk_fp:
-                raise Conflict("chave reutilizada para outro pedido")
-        else:
-            rev = int(res["revision"])
-            snap = self._read_knowledge_revision_snapshot(res["id"], rev)
-            receipt_body: dict[str, Any] = {
-                "status": res["status"],
-                "id": res["id"],
-                "revision": rev,
-                "sha256": snap["sha256"],
-                "rev_ref": {"record_id": res["id"], "revision": rev},
-                "revision_count_at_operation": rev,
-                "operation_key": op_key,
-            }
-            if expected_revision is not None and rev > 1:
-                old_snap = self._read_knowledge_revision_snapshot(res["id"], expected_revision)
-                receipt_body["from_revision"] = expected_revision
-                receipt_body["to_revision"] = rev
-                receipt_body["old_sha256"] = old_snap["sha256"]
-                receipt_body["new_sha256"] = snap["sha256"]
-            historical_receipt = self._save_op_receipt(
-                "knowledge", op_key, sdk_fp, res["id"], rev, receipt_body
-            )
+        rev = int(res["revision"])
+        snap = self._read_knowledge_revision_snapshot(res["id"], rev)
+        historical_receipt: dict[str, Any] = {
+            "status": res["status"],
+            "id": res["id"],
+            "revision": rev,
+            "sha256": snap["sha256"],
+            "rev_ref": {"record_id": res["id"], "revision": rev},
+            "revision_count_at_operation": rev,
+            "operation_key": op_key,
+        }
+        if expected_revision is not None and rev > 1:
+            old_snap = self._read_knowledge_revision_snapshot(res["id"], expected_revision)
+            historical_receipt["from_revision"] = expected_revision
+            historical_receipt["to_revision"] = rev
+            historical_receipt["old_sha256"] = old_snap["sha256"]
+            historical_receipt["new_sha256"] = snap["sha256"]
         return {
-            **copy.deepcopy(historical_receipt),
+            **historical_receipt,
             "replayed": bool(was_confirmed),
-            "current_state": self._build_knowledge_current_state(res["id"]),
+            "current_state": self._build_knowledge_current_state(
+                res["id"],
+                live_snap=(snap if snap["revision"] == snap["current_revision"] else None),
+            ),
         }
 
     def assert_fact(
@@ -1780,7 +1927,8 @@ class EpistemicMemoryClient:
                 "expected_revision": expected_revision,
             }
         )
-        cached = self._load_op_receipt("knowledge", op_key)
+        cached = self._load_op_receipt("knowledge", op_key) if was_confirmed else None
+        reused_live_snap: dict[str, Any] | None = None
         if cached is not None:
             stored_fp, historical_receipt = cached
             if stored_fp != sdk_fp:
@@ -1788,6 +1936,8 @@ class EpistemicMemoryClient:
         else:
             rev = int(res["revision"])
             snap = self._read_knowledge_revision_snapshot(res["id"], rev)
+            if snap["revision"] == snap["current_revision"]:
+                reused_live_snap = snap
             if attribution_status is None:
                 hist_records = dict(records)
                 for ref_item in cleaned_refs:
@@ -1823,7 +1973,9 @@ class EpistemicMemoryClient:
         return {
             **copy.deepcopy(historical_receipt),
             "replayed": bool(was_confirmed),
-            "current_state": self._build_knowledge_current_state(res["id"]),
+            "current_state": self._build_knowledge_current_state(
+                res["id"], live_snap=reused_live_snap
+            ),
         }
 
     def synthesize(
@@ -1860,13 +2012,14 @@ class EpistemicMemoryClient:
             raise Invalid("limitations exige ao menos uma limitação textual explícita")
 
         cleaned_bases = [_validate_rev_ref(r, "basis_ref") for r in basis_refs]
-        records, _, _ = self.knowledge.catalog()
         resolved_as_of = as_of
         if resolved_as_of is None:
-            anchor_rec = self._try_read_record_at_revision(
-                cleaned_bases[0]["record_id"], cleaned_bases[0]["revision"], records
-            ) or records.get(cleaned_bases[0]["record_id"], {})
-            resolved_as_of = anchor_rec.get("updated_at") or anchor_rec.get("created_at") or NOW()
+            resolved_as_of = (
+                self._read_anchor_timestamp(
+                    cleaned_bases[0]["record_id"], cleaned_bases[0]["revision"]
+                )
+                or NOW()
+            )
 
         payload: dict[str, Any] = {}
         if extra_fields:
@@ -1893,45 +2046,30 @@ class EpistemicMemoryClient:
         res = self.knowledge.apply(
             op_key, "synthesis", title, payload, ident=record_id, expected=expected_revision
         )
-        sdk_fp = _canonical_fingerprint(
-            {
-                "op": "synthesize",
-                "title": title,
-                "payload": payload,
-                "record_id": record_id,
-                "expected_revision": expected_revision,
-            }
-        )
-        cached = self._load_op_receipt("knowledge", op_key)
-        if cached is not None:
-            stored_fp, historical_receipt = cached
-            if stored_fp != sdk_fp:
-                raise Conflict("chave reutilizada para outro pedido")
-        else:
-            rev = int(res["revision"])
-            snap = self._read_knowledge_revision_snapshot(res["id"], rev)
-            receipt_body: dict[str, Any] = {
-                "status": res["status"],
-                "id": res["id"],
-                "revision": rev,
-                "sha256": snap["sha256"],
-                "rev_ref": {"record_id": res["id"], "revision": rev},
-                "revision_count_at_operation": rev,
-                "operation_key": op_key,
-            }
-            if expected_revision is not None and rev > 1:
-                old_snap = self._read_knowledge_revision_snapshot(res["id"], expected_revision)
-                receipt_body["from_revision"] = expected_revision
-                receipt_body["to_revision"] = rev
-                receipt_body["old_sha256"] = old_snap["sha256"]
-                receipt_body["new_sha256"] = snap["sha256"]
-            historical_receipt = self._save_op_receipt(
-                "knowledge", op_key, sdk_fp, res["id"], rev, receipt_body
-            )
+        rev = int(res["revision"])
+        snap = self._read_knowledge_revision_snapshot(res["id"], rev)
+        historical_receipt: dict[str, Any] = {
+            "status": res["status"],
+            "id": res["id"],
+            "revision": rev,
+            "sha256": snap["sha256"],
+            "rev_ref": {"record_id": res["id"], "revision": rev},
+            "revision_count_at_operation": rev,
+            "operation_key": op_key,
+        }
+        if expected_revision is not None and rev > 1:
+            old_snap = self._read_knowledge_revision_snapshot(res["id"], expected_revision)
+            historical_receipt["from_revision"] = expected_revision
+            historical_receipt["to_revision"] = rev
+            historical_receipt["old_sha256"] = old_snap["sha256"]
+            historical_receipt["new_sha256"] = snap["sha256"]
         return {
-            **copy.deepcopy(historical_receipt),
+            **historical_receipt,
             "replayed": bool(was_confirmed),
-            "current_state": self._build_knowledge_current_state(res["id"]),
+            "current_state": self._build_knowledge_current_state(
+                res["id"],
+                live_snap=(snap if snap["revision"] == snap["current_revision"] else None),
+            ),
         }
 
     def prepare_decision(
@@ -1995,26 +2133,22 @@ class EpistemicMemoryClient:
                 raise Conflict("chave reutilizada para outro pedido")
             dec_id = historical_receipt["decision"]["id"]
             ana_id = historical_receipt["analysis"]["id"]
-            dec_current = self._build_knowledge_current_state(dec_id)
-            ana_current = self._build_knowledge_current_state(ana_id)
             return {
                 **copy.deepcopy(historical_receipt),
                 "replayed": True,
-                "current_state": {
-                    **dec_current,
-                    "analysis_current_revision": ana_current["current_revision"],
-                    "analysis_current_sha256": ana_current["current_sha256"],
-                    "analysis_validity": ana_current["validity"],
-                },
+                "current_state": self._build_decision_current_state(dec_id, ana_id),
             }
 
         sub_keys = [f"{op_key}-decisao", f"{op_key}-analise"] + [
             f"{op_key}-lacuna-{idx}" for idx in range(len(gaps_list))
         ]
-        has_extra_gap = self._is_knowledge_op_confirmed(f"{op_key}-lacuna-{len(gaps_list)}")
-        was_confirmed = all(self._is_knowledge_op_confirmed(k) for k in sub_keys) and not has_extra_gap
+        extra_gap_key = f"{op_key}-lacuna-{len(gaps_list)}"
+        confirmed_keys = self._confirmed_knowledge_ops(sub_keys + [extra_gap_key])
+        has_extra_gap = extra_gap_key in confirmed_keys
+        all_sub_confirmed = all(k in confirmed_keys for k in sub_keys)
+        was_confirmed = all_sub_confirmed and not has_extra_gap
 
-        if has_extra_gap and all(self._is_knowledge_op_confirmed(k) for k in sub_keys):
+        if has_extra_gap and all_sub_confirmed:
             raise Conflict("chave reutilizada para outro pedido")
 
         if was_confirmed:
@@ -2141,17 +2275,15 @@ class EpistemicMemoryClient:
         historical_receipt = self._save_op_receipt(
             "decision", op_key, sdk_fp, dec_id, dec_rev, receipt_body
         )
-        dec_current = self._build_knowledge_current_state(dec_id)
-        ana_current = self._build_knowledge_current_state(ana_id)
         return {
             **copy.deepcopy(historical_receipt),
             "replayed": bool(was_confirmed),
-            "current_state": {
-                **dec_current,
-                "analysis_current_revision": ana_current["current_revision"],
-                "analysis_current_sha256": ana_current["current_sha256"],
-                "analysis_validity": ana_current["validity"],
-            },
+            "current_state": self._build_decision_current_state(
+                dec_id,
+                ana_id,
+                dec_snap=dec_snap,
+                ana_snap=ana_snap,
+            ),
         }
 
     def verify_claims(
@@ -2206,8 +2338,9 @@ class EpistemicMemoryClient:
             draft["citations"] = copy.deepcopy(citations)
 
         op_key = operation_key or make_operation_key("verify", draft, context_ids, max_context)
+        resp_dir = safe_folder(self.store, "respostas")
         pre_ident = ev_digest([self.scope, op_key])
-        pre_existed = (safe_folder(self.store, "respostas") / f"{pre_ident}.json").is_file()
+        pre_existed = (resp_dir / f"{pre_ident}.json").is_file()
         verdict = inspect_response(
             self.store,
             op_key,
@@ -2216,11 +2349,12 @@ class EpistemicMemoryClient:
             max_context=max_context,
             expected_generation=expected_generation,
             scope=self.scope,
+            knowledge=self.knowledge,
         )
         out = dict(verdict, operation_key=op_key, replayed=pre_existed)
         receipt_id = verdict.get("receipt_id")
         if isinstance(receipt_id, str) and receipt_id:
-            receipt_path = safe_folder(self.store, "respostas") / f"{receipt_id}.json"
+            receipt_path = resp_dir / f"{receipt_id}.json"
             if receipt_path.is_file():
                 saved = read_json(receipt_path)
                 packet = saved.get("packet", {})
@@ -2293,12 +2427,15 @@ class EpistemicMemoryClient:
             quote,
             scope,
         )
+        reused_live_snap: dict[str, Any] | None = None
         if cached is not None:
             historical_receipt = cached[1]
         else:
             rev = int(res["revision"])
             old_snap = self._read_knowledge_revision_snapshot(res["id"], expected_revision)
             new_snap = self._read_knowledge_revision_snapshot(res["id"], rev)
+            if new_snap["revision"] == new_snap["current_revision"]:
+                reused_live_snap = new_snap
             historical_receipt = self._save_op_receipt(
                 "human_review",
                 op_key,
@@ -2320,8 +2457,26 @@ class EpistemicMemoryClient:
         return {
             **copy.deepcopy(historical_receipt),
             "replayed": bool(was_confirmed),
-            "current_state": self._build_knowledge_current_state(res["id"]),
+            "current_state": self._build_knowledge_current_state(
+                res["id"], live_snap=reused_live_snap
+            ),
         }
+
+    def _resolve_owner_person_id(self) -> str | None:
+        """Lê `owner_person_id` de `execucao.json`, evitando `catalog()` quando `None`."""
+        from atribuicao import owner_id
+        from nucleo import Invalid, config_file
+
+        cfg_path = config_file(self.system_root, "execucao.json")
+        if not cfg_path.exists():
+            return None
+        if cfg_path.is_symlink():
+            raise Invalid("configuração de identidade redirecionada")
+        ident = json.loads(cfg_path.read_text(encoding="utf-8")).get("owner_person_id")
+        if ident is None:
+            return None
+        records, _, _ = self.knowledge.catalog()
+        return owner_id(self.system_root, records)
 
     def recall_context(
         self,
@@ -2332,19 +2487,16 @@ class EpistemicMemoryClient:
         include_records: bool = True,
     ) -> dict[str, Any]:
         """Recupera contexto vigente por RRF híbrido (lexical + ONNX E5 quando ativo + grafo)."""
-        from atribuicao import owner_id
-
         self._check_access()
         raw = copy.deepcopy(self.retrieval.search(query, limit=limit, depth=depth))
         if not include_records:
             raw["results"] = [
                 {k: v for k, v in item.items() if k != "record"} for item in raw.get("results", [])
             ]
-        records, _, _ = self.knowledge.catalog()
         raw["status"] = "ok"
         raw["embeddings_active"] = self.embedder is not None
         raw["identity_policy"] = {
-            "owner_person_id": owner_id(self.system_root, records),
+            "owner_person_id": self._resolve_owner_person_id(),
             "before_personal_description": "validar citações literais atuais via verify_claims/check_attribution",
         }
         return raw
@@ -2356,16 +2508,29 @@ class EpistemicMemoryClient:
         include_receipts: bool = True,
     ) -> dict[str, Any]:
         """Lista registros derivados ativos vs suspensos (`needs_revalidation`) e recibos afetados."""
+        self._check_access()
+        records, _, issues = self.knowledge.catalog()
+        stale_ids = self.knowledge.stale(records)
+        return self._blast_radius_from_catalog(
+            records, stale_ids, issues, record_id, include_receipts=include_receipts
+        )
+
+    def _blast_radius_from_catalog(
+        self,
+        records: Mapping[str, Any],
+        stale_ids: set[str],
+        issues: list[Any],
+        record_id: str | None = None,
+        *,
+        include_receipts: bool = True,
+    ) -> dict[str, Any]:
         from conhecimento import refs
         from nucleo import Invalid
 
-        self._check_access()
-        records, _, issues = self.knowledge.catalog()
         if record_id is not None:
             if not isinstance(record_id, str) or record_id not in records:
                 raise Invalid("registro de origem inexistente no catálogo")
 
-        stale_ids = self.knowledge.stale(records)
         dependents_of: dict[str, list[str]] = {}
         all_edges: list[dict[str, Any]] = []
 
@@ -2447,7 +2612,9 @@ class EpistemicMemoryClient:
         verified_receipt_ids: list[str] = []
         stale_receipt_ids: list[str] = []
         if include_receipts:
-            for item in self.reverify_receipts(filter_record_id=record_id):
+            for item in self._reverify_receipts_with_catalog(
+                records, stale_ids, issues, filter_record_id=record_id
+            ):
                 if item.get("status") == "stale":
                     stale_receipt_ids.append(item["receipt_id"])
                 elif item.get("status") in ("verified", "claims_verified"):
@@ -2491,18 +2658,28 @@ class EpistemicMemoryClient:
         from evidencias import read_receipt
 
         self._check_access()
-        return read_receipt(self.store, receipt_id, scope=self.scope)
+        return read_receipt(self.store, receipt_id, scope=self.scope, knowledge=self.knowledge)
 
-    def reverify_receipts(self, *, filter_record_id: str | None = None) -> list[dict[str, Any]]:
-        """Reconfere todos os comprovantes persistidos em `estado/comprovantes/respostas`."""
-        from evidencias import read_json, read_receipt
+    def _reverify_receipts_with_catalog(
+        self,
+        records: Mapping[str, Any] | None,
+        stale_ids: set[str] | None,
+        issues: list[Any] | None,
+        *,
+        filter_record_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Reconfere comprovantes reutilizando `evidencias.read_receipts` sobre um único snapshot."""
+        from evidencias import read_json, read_receipts
 
-        self._check_access()
         resp_dir = self.system_root / "estado" / "comprovantes" / "respostas"
         if not resp_dir.is_dir():
             return []
-        results: list[dict[str, Any]] = []
-        for path in sorted(resp_dir.glob("*.json")):
+        paths = sorted(resp_dir.glob("*.json"))
+        if not paths:
+            return []
+
+        matched_idents: list[str] = []
+        for path in paths:
             ident = path.stem
             if filter_record_id is not None:
                 saved = read_json(path)
@@ -2520,9 +2697,27 @@ class EpistemicMemoryClient:
                 }
                 if filter_record_id not in (ev_ids | ref_ids):
                     continue
-            verdict = read_receipt(self.store, ident, scope=self.scope)
-            results.append({"receipt_id": ident, **verdict})
-        return results
+            matched_idents.append(ident)
+
+        if not matched_idents:
+            return []
+
+        catalog_data = (dict(records), list(issues)) if (records is not None and issues is not None) else None
+        verdicts = read_receipts(
+            self.store,
+            matched_idents,
+            scope=self.scope,
+            knowledge=self.knowledge,
+            catalog_data=catalog_data,
+        )
+        return [{"receipt_id": ident, **verdicts[ident]} for ident in matched_idents]
+
+    def reverify_receipts(self, *, filter_record_id: str | None = None) -> list[dict[str, Any]]:
+        """Reconfere todos os comprovantes persistidos em `estado/comprovantes/respostas`."""
+        self._check_access()
+        return self._reverify_receipts_with_catalog(
+            None, None, None, filter_record_id=filter_record_id
+        )
 
     def audit(self) -> dict[str, Any]:
         """Executa auditoria estrutural e de vigência sobre o catálogo atual."""
