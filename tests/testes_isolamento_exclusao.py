@@ -1,4 +1,5 @@
 """Nota editada por fora isola só ela; exclusão não deixa texto em estado/; firewall."""
+import errno
 import json
 import multiprocessing
 import os
@@ -168,7 +169,7 @@ class IsolationTests(Base):
         import nucleo
         real=nucleo.fcntl.flock;refused=[]
         def flock(fd,op):
-            if os.fstat(fd).st_size==0 and len(refused)<2:refused.append(fd);raise BlockingIOError(11,'ocupado')
+            if os.fstat(fd).st_size==0 and len(refused)<2:refused.append(fd);raise BlockingIOError(errno.EAGAIN,'ocupado')
             return real(fd,op)
         with patch('nucleo.fcntl.flock',flock):
             source=self.source('nova','Fonte Nova','Texto da fonte nova.')
