@@ -230,7 +230,11 @@ def listar_fontes() -> dict:
     if not authorized():return blocked()
     limited=_check_rate_limit('listar_fontes')
     if limited is not None:return limited
-    try:return {'status':'ok','records':store.list()}
+    try:
+        isolated=[];notes=store.read_all(isolated)
+        result={'status':'ok','records':[{'id':n['id'],'title':n['title'],'revision':n['revision']} for n in notes]}
+        if isolated:result['isoladas']=[{'record_id':i['record_id'],'reason':i['reason']} for i in isolated]
+        return result
     except (Conflict,Locked,Invalid,OSError) as e:return error(e)
 
 @server.tool(annotations=ToolAnnotations(

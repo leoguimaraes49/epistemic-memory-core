@@ -6,8 +6,8 @@ Security fixes are maintained on the `main` branch and current release series:
 
 | Version | Supported |
 | :--- | :--- |
-| `0.5.9` / `main` | Yes |
-| `< 0.5.9` | No |
+| `0.6.0` | Yes |
+| `< 0.6.0` | No |
 
 ## Reporting a Vulnerability
 

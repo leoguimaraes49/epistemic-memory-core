@@ -1138,17 +1138,20 @@ class ChaosCrashAndAntiDirtyReadTests(unittest.TestCase):
         mpath = paths[reconciled["id"]]
         good_bytes = mpath.read_bytes()
 
-        mpath.write_bytes(good_bytes.replace(b"Entidade interrompida", b"Entidade adulterada!!"))
-        with self.assertRaises(Conflict):
-            fresh_k.catalog()
-
-        mpath.write_bytes(good_bytes[:30])
-        with self.assertRaises(Conflict):
-            fresh_k.catalog()
-
-        mpath.unlink()
-        with self.assertRaises(Conflict):
-            fresh_k.catalog()
+        # Até a 0.5.9 o catálogo inteiro parava; agora só a nota adulterada sai de uso.
+        for damage in (
+            lambda: mpath.write_bytes(good_bytes.replace(b"Entidade interrompida", b"Entidade adulterada!!")),
+            lambda: mpath.write_bytes(good_bytes[:30]),
+            mpath.unlink,
+        ):
+            damage()
+            records, _, issues = fresh_k.catalog()
+            self.assertNotIn(reconciled["id"], records)
+            self.assertIn(origin["id"], records)
+            self.assertEqual([i["record_id"] for i in issues if i.get("isolated")], [reconciled["id"]])
+            for blocked in (lambda: fresh_k.read(reconciled["id"]), lambda: fresh_k.catalog(strict=True)):
+                with self.assertRaises(Conflict):
+                    blocked()
 
         mpath.write_bytes(good_bytes)
         self.assertEqual(fresh_k.read(reconciled["id"])["validity"], "current_within_scope")

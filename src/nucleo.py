@@ -70,7 +70,10 @@ def exclusive(path,create=False,delete=False):
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError as error:
                 if error.errno in (errno.EAGAIN, errno.EACCES):
-                    raise Locked('arquivo ocupado; nenhuma escrita aplicada') from error
+                    busy = Locked('arquivo ocupado; nenhuma escrita aplicada')
+                    # Criar e travar são dois passos: um leitor pode travar no meio, e o arquivo já é nosso.
+                    busy.created = create
+                    raise busy from error
                 raise
             verify_posix_file(path, fd)
             return os.fdopen(fd, 'r+b')
@@ -118,8 +121,9 @@ def acquire_content(path,create=False,delete=False):
     """Repete só a aquisição em Locked; retorna uma vez, antes de executar qualquer corpo."""
     for attempt in range(len(READ_BACKOFF)+1):
         try:return exclusive(path,create=create,delete=delete)
-        except Locked:
+        except Locked as busy:
             if attempt==len(READ_BACKOFF):raise
+            create=create and not getattr(busy,'created',False)
             time.sleep(READ_BACKOFF[attempt])
 
 
@@ -194,6 +198,8 @@ class Store:
             c.execute('CREATE TABLE IF NOT EXISTS operations(key TEXT PRIMARY KEY, fingerprint TEXT, status TEXT, record_id TEXT, expected INTEGER, filename TEXT, old_digest TEXT, new_digest TEXT, pending BLOB, result TEXT)')
             c.execute('CREATE INDEX IF NOT EXISTS idx_store_ops_record_id ON operations(record_id, expected, status)')
             c.execute("CREATE INDEX IF NOT EXISTS idx_store_ops_pending ON operations(status) WHERE status != 'confirmed'")
+            # Cópia íntegra da revisão vigente: sem ela, uma edição externa apagaria o original.
+            c.execute('CREATE TABLE IF NOT EXISTS copies(record_id TEXT PRIMARY KEY, revision INTEGER, digest TEXT, data BLOB)')
     @contextmanager
     def connect(self):
         c=sqlite3.connect(self.db,timeout=15); c.execute('PRAGMA synchronous=FULL'); c.execute('PRAGMA secure_delete=ON')
@@ -231,7 +237,35 @@ class Store:
         n=parse(b)
         if n['id']!=ident or n['revision']!=rev:raise Conflict('identidade ou revisão divergente')
         return n
-    def read_all(self):
+    def _pending(self,ident):
+        with self.connect() as c:
+            return c.execute("SELECT 1 FROM operations WHERE record_id=? AND status!='confirmed'",(ident,)).fetchone() is not None
+    def _isolate(self,isolated,ident,fname,reason,path):
+        """Isola só a nota divergente, depois de confirmar que a divergência é estável.
+
+        Escrita em andamento ou interrompida continua bloqueando: ali o estado é
+        incerto por causa do próprio serviço, não de uma edição externa.
+        """
+        if isolated is None or self._pending(ident):
+            raise Conflict('edição externa detectada; reconciliação necessária')
+        time.sleep(0.025)
+        with self.connect() as c:
+            if c.execute('SELECT 1 FROM tombstones WHERE record_id=?',(ident,)).fetchone():return None
+            row=c.execute('SELECT filename,revision,digest FROM records WHERE id=?',(ident,)).fetchone()
+        if not row:return None
+        try:data=read_exclusive(path)
+        except FileNotFoundError:data=None
+        if data is not None and row[0]==fname and sha(data)==row[2]:
+            n=parse(data)
+            if n['id']==ident and n['revision']==row[1]:return n
+        if self._pending(ident):raise Conflict('edição externa detectada; reconciliação necessária')
+        isolated.append({'file':fname,'record_id':ident,'isolated':True,'reason':'arquivo ausente' if data is None else reason})
+        return None
+    def isolated(self):
+        """Fontes fora de uso por divergência entre o arquivo e o registro confirmado."""
+        found=[]; self.read_all(found); return found
+    def read_all(self,isolated=None):
+        """Sem `isolated`, qualquer divergência interrompe. Com uma lista, só a nota divergente sai."""
         with self.connect() as c:
             rows=c.execute('SELECT id,filename,revision,digest FROM records WHERE id NOT IN (SELECT record_id FROM tombstones) ORDER BY filename').fetchall()
         if not rows:
@@ -266,21 +300,32 @@ class Store:
                 with self.connect() as c:
                     if c.execute('SELECT 1 FROM tombstones WHERE record_id=?',(ident,)).fetchone():
                         continue
-                raise Conflict('edição externa detectada; reconciliação necessária')
+                n=self._isolate(isolated,ident,fname,'arquivo ausente',path)
+                if n is not None:result.append(n)
+                continue
             if sha(b)!=digest:
                 with self.connect() as c:
                     if c.execute('SELECT 1 FROM tombstones WHERE record_id=?',(ident,)).fetchone():
                         continue
                     fresh=c.execute('SELECT filename,revision,digest FROM records WHERE id=?',(ident,)).fetchone()
                 if not fresh or fresh[0]!=fname or sha(b)!=fresh[2]:
-                    raise Conflict('edição externa detectada; reconciliação necessária')
+                    n=self._isolate(isolated,ident,fname,'edição externa',path)
+                    if n is not None:result.append(n)
+                    continue
                 rev,digest=fresh[1],fresh[2]
             n=parse(b)
             if n['id']!=ident or n['revision']!=rev:raise Conflict('identidade ou revisão divergente')
             result.append(n)
         return result
     def list(self):
-        return [{'id':n['id'],'title':n['title'],'revision':n['revision']} for n in self.read_all()]
+        return [{'id':n['id'],'title':n['title'],'revision':n['revision']} for n in self.read_all([])]
+    def _backfill_copies(self,c):
+        """Guarda a cópia íntegra das fontes gravadas antes desta tabela existir."""
+        rows=c.execute('SELECT r.id,r.filename,r.revision,r.digest FROM records r LEFT JOIN copies k ON k.record_id=r.id WHERE k.digest IS NOT r.digest').fetchall()
+        for ident,fname,rev,digest in rows:
+            try:data=read_exclusive(self.safe_path(fname))
+            except (OSError,Locked,Invalid,Uncertain):continue
+            if sha(data)==digest:c.execute('INSERT OR REPLACE INTO copies VALUES(?,?,?,?)',(ident,rev,digest,data))
     def _validate_parent(self,c,ref,ident):
         if ref['record_id']==ident:raise Invalid('fonte não pode ser sua própria origem')
         if c.execute('SELECT 1 FROM tombstones WHERE record_id=?',(ref['record_id'],)).fetchone():
@@ -312,6 +357,7 @@ class Store:
                 if c.execute('SELECT 1 FROM tombstones WHERE record_id=?',(op[3],)).fetchone():raise Invalid('registro excluído ou em exclusão')
                 if op[1]=='confirmed':return json.loads(op[2])
             else:
+                self._backfill_copies(c)
                 if kind=='create':
                     ident=str(uuid.uuid4()); expected=0; title=title.strip()
                     names=([r[0] for r in c.execute('SELECT filename FROM records').fetchall()]
@@ -382,6 +428,7 @@ class Store:
                 result={'status':'confirmed','id':ident,'revision':expected+1}
                 if row is None:c.execute('INSERT INTO records VALUES(?,?,?,?)',(ident,name,expected+1,newhash))
                 else:c.execute('UPDATE records SET revision=?,digest=? WHERE id=?',(expected+1,newhash,ident))
+                c.execute('INSERT OR REPLACE INTO copies VALUES(?,?,?,?)',(ident,expected+1,newhash,data))
                 c.execute('UPDATE operations SET status=?,pending=NULL,result=? WHERE key=?',('confirmed',json.dumps(result),key))
                 c.commit()
             return result
@@ -407,12 +454,19 @@ class Store:
             status,name,oldhash,result=c.execute('SELECT status,filename,old_digest,result FROM operations WHERE key=?',(key,)).fetchone()
             if status=='confirmed':return json.loads(result)
             path=self.safe_path(name)
+            hist=self.hist/ident
+            # Primeiro os derivados, enquanto ainda se sabe o que procurar; a fonte sai por último.
+            from exclusao import purge_state
+            versions=[r[0] for r in c.execute('SELECT data FROM copies WHERE record_id=?',(ident,)).fetchall()]
+            if hist.is_dir() and not hist.is_symlink():
+                versions+=[p.read_bytes() for p in hist.iterdir() if p.is_file() and not p.is_symlink()]
             if path.exists():
                 with acquire_content(path,delete=True) as f:
                     old = f.read()
                     if sha(old)!=oldhash:raise Conflict('arquivo alterado durante exclusão; não removido')
+                    purge=purge_state(self.root,ident,versions+[old])
                     remove_locked_file(path, f, old)
-            hist=self.hist/ident
+            else:purge=purge_state(self.root,ident,versions)
             if hist.exists():
                 if hist.is_symlink() or hist.resolve().parent!=self.hist.resolve():raise Invalid('histórico fora do escopo')
                 for p in hist.iterdir():
@@ -420,8 +474,11 @@ class Store:
                         raise Invalid('arquivo inesperado no histórico')
                     p.unlink()
                 hist.rmdir()
-            c.execute('UPDATE operations SET pending=NULL WHERE record_id=?',(ident,))
+            c.execute('UPDATE operations SET pending=NULL,filename=NULL WHERE record_id=?',(ident,))
+            c.execute('DELETE FROM copies WHERE record_id=?',(ident,))
             c.execute('DELETE FROM records WHERE id=?',(ident,))
-            result={'status':'confirmed','id':ident,'effect':'excluded_from_controlled_store'}
+            if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reconciliations'").fetchone():
+                c.execute('UPDATE reconciliations SET external=NULL WHERE record_id=?',(ident,))
+            result={'status':'confirmed','id':ident,'effect':'excluded_from_controlled_store','state_purge':purge}
             c.execute('UPDATE operations SET status=?,result=? WHERE key=?',('confirmed',json.dumps(result),key))
             return result

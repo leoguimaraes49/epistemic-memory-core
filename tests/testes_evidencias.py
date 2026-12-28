@@ -23,6 +23,11 @@ class EvidenceTests(unittest.TestCase):
                                     text=json.dumps({'edges': [['b', 'requires', 'c']]}))
 
     def tearDown(self):
+        # A fixture é instanciada manualmente (setUp de outra classe) e nunca
+        # passa pelo runner: sem doCleanups(), os guards de patch (urllib,
+        # TextModel, LocalEmbeddings) vazam para o resto do processo e
+        # quebram as chamadas HTTP reais dos testes de gateway.
+        self.fixture.doCleanups()
         self.fixture.tearDown()
 
     def ref(self, record=None, path='/state'):

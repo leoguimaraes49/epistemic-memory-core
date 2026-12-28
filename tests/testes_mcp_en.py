@@ -221,7 +221,7 @@ class EnglishMCPServerTests(unittest.TestCase):
                     st0 = await _call_tool_json(session, "memory_status", {})
                     exercised.add("memory_status")
                     self.assertEqual(st0["status"], "ok")
-                    self.assertEqual(st0["version"], "0.5.9")
+                    self.assertEqual(st0["version"], "0.6.0")
                     self.assertTrue(st0["workspace_authorized"])
                     self.assertFalse(st0["initialized"])
                     self.assertEqual(st0["content_access"], "enabled")

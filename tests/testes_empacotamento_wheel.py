@@ -191,7 +191,7 @@ class WheelPackagingTests(unittest.TestCase):
             wheels = list(dist_dir.glob("epistemic_memory_core-*.whl"))
             self.assertEqual(len(wheels), 1)
             whl_path = wheels[0]
-            self.assertIn("0.5.9", whl_path.name)
+            self.assertIn("0.6.0", whl_path.name)
 
             # 1) Inspeciona o arquivo .whl (ZIP) confirmando manifesto, configs e todos os capítulos de 00_Manual/*.md.
             with zipfile.ZipFile(whl_path, "r") as zf:
