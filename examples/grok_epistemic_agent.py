@@ -13,7 +13,7 @@ Demonstrates why Epistemic Memory Core beats standard RAG/memory tools:
      - Mid-session premise drift (`rectify_source` Rev 1 -> Rev 2) & Stale-on-Write cascade,
      - Blocked stale candidate answer + automatic lineage-grounded retry with unified diff,
      - Fresh Rev 2 `lab-assurance-2` verification & tamper-evident Audit Report export
-       (JSON, Markdown, and zero-dependency dark-mode HTML).
+       (JSON, Markdown, and self-contained HTML).
 
 Quickstart (zero API keys):
     python examples/grok_epistemic_agent.py --offline-demo
@@ -235,7 +235,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--export-html",
         default=None,
-        help="Write a self-contained dark-mode HTML Epistemic Audit Report to this file path.",
+        help="Write a self-contained HTML Epistemic Audit Report to this file path.",
     )
     parser.add_argument(
         "--export-json",

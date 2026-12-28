@@ -1,4 +1,4 @@
-# 🕸️ Epistemic HTTP Gateway & Live Lineage Graph Explorer
+# Gateway HTTP
 
 Gateway HTTP/REST local endurecido (**100% biblioteca padrão do Python**) construído sobre o **Epistemic Memory Core** para permitir que aplicações em **Node.js, Go, Rust, C#, webhooks e microsserviços** consumam e alimentem memória epistemológica governada via JSON sobre HTTP (`127.0.0.1:8095`), acompanhado de um **Inspetor Visual SVG Interativo de Linhagem e Raio de Impacto (*Stale-on-Write*)**.
 
@@ -28,9 +28,9 @@ Em máquinas compartilhadas ou ambientes locais com múltiplos agentes/sandboxes
 | Perfil de Credencial | Origem | Escopo | Operações Permitidas |
 | :--- | :--- | :--- | :--- |
 | **`ui_session_token`** | Injetado no bootstrap `GET /` da interface web | **`read_only`** | Apenas inspeção sem mutação: `GET /api/v1/health`, `GET /api/v1/graph`, `GET /api/v1/lineage/<id>` e busca sem efeito colateral (`POST /api/v1/search` com `read_only: true`). Qualquer endpoint de escrita retorna **`HTTP 403`** (`{"status": "forbidden", "error": "insufficient_scope", "required_scope": "read_write", "current_scope": "read_only"}`). |
-| **`api_token` (Operador)** | Definido via `--api-token` / `--token`, `EMC_GATEWAY_TOKEN` ou impresso no terminal do operador ao iniciar | **`read_write`** | Leitura e escrita completas (`POST /api/v1/sources`, `POST /api/v1/sources/rectify`, `POST /api/v1/knowledge`, `POST /api/v1/verify-claims`, `POST /api/v1/search` com indexação). |
+| **`api_token` (Operador)** | Definido via `EMC_GATEWAY_TOKEN` (preferido) ou `--api-token` / `--token`; nunca impresso ao iniciar | **`read_write`** | Leitura e escrita completas (`POST /api/v1/sources`, `POST /api/v1/sources/rectify`, `POST /api/v1/knowledge`, `POST /api/v1/verify-claims`, `POST /api/v1/search` com indexação). |
 
-- **Interface Web (`GET /`):** carrega por padrão em **Modo Somente Leitura** (grafo SVG e inspetor de linhagem funcionam imediatamente). Para executar mutações pela interface, o operador informa o token no campo **"Desbloquear Escrita (Token de Operador Bearer)"** no cabeçalho — mantido exclusivamente em memória de closure JavaScript da aba atual, nunca gravado em disco, cookies ou `localStorage`.
+- **Interface Web (`GET /`):** carrega por padrão em **Modo Somente Leitura** (grafo SVG e inspetor de linhagem funcionam imediatamente). Para executar mutações pela interface, o operador informa o token no campo **"Liberar escrita (token do operador)"** no fim da página — mantido exclusivamente em memória de closure JavaScript da aba atual, nunca gravado em disco, cookies ou `localStorage`.
 - **Demais Camadas HTTP:** vinculação exclusiva em loopback (`127.0.0.1` / `::1`), validação anti-*DNS Rebinding* em `Host` (`HTTP 403`), comparação em tempo constante via `hmac.compare_digest`, teto rígido de `64 KB` por payload (`HTTP 413`) e cabeçalhos `Content-Security-Policy` + `X-Frame-Options: DENY`.
 
 ---
@@ -48,13 +48,14 @@ No Windows (PowerShell):
 ```powershell
 $env:CEREBRO_PESSOAL_ACESSO="permitido"
 $env:EMC_EMBEDDINGS_DIR="./modelos/e5-multilingual-small"
-python apps/http_gateway/cli.py --workspace ./testes_temporarios/meu-gateway --api-token meu-token-local serve --port 8095 --seed-demo
+$env:EMC_GATEWAY_TOKEN="<token-local>"
+python apps/http_gateway/cli.py --workspace ./testes_temporarios/meu-gateway serve --port 8095 --seed-demo
 ```
 
 No Linux / macOS (ou via entrypoint instalado `emc-gateway`):
 ```bash
 CEREBRO_PESSOAL_ACESSO=permitido \
-emc-gateway --workspace ./meu-gateway --api-token meu-token-local serve --port 8095 --seed-demo
+EMC_GATEWAY_TOKEN=<token-local> emc-gateway --workspace ./meu-gateway serve --port 8095 --seed-demo
 ```
 
 ### 2. Demonstração Ponta a Ponta via CLI (Porta Efêmera + Limpeza Escopada)

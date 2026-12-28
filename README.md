@@ -1,231 +1,111 @@
-# Epistemic Memory Core — Local-First Governed Memory Protocol
+# Epistemic Memory Core
 
-> **Local-first transactional memory for AI agents that automatically invalidates stale conclusions when a source changes.**
->
-> Deterministic premise governance, zero-LLM standard-library claim verification, an anti-misattribution firewall, and self-healing local ONNX hybrid search over SQLite + Obsidian Markdown — usable standalone via CLI and web workbenches, or plugged into **xAI Grok**, **OpenAI**, **Claude**, **Gemini**, and **LangGraph** via **MCP (33 canonical PT-BR tools + 13 English-first tools via `emc-mcp-en`)**, **Python SDK (`EpistemicAgentGuard`)**, and **REST HTTP Gateway**.
+[![tests](https://github.com/leoguimaraes49/epistemic-memory-core/actions/workflows/testes.yml/badge.svg)](https://github.com/leoguimaraes49/epistemic-memory-core/actions/workflows/testes.yml)
 
-🇧🇷 [Leia em Português (PT-BR)](README.pt-BR.md) · [Benchmark Results](benchmarks/RESULTS.md) · [Epistemic Dossier Studio](apps/dossie_studio/README.md) · [Agent Memory SDK](apps/agent_memory_sdk/README.md) · [HTTP Gateway](apps/http_gateway/README.md) · [Normative Manual (17 Chapters, PT-BR)](00_Manual/indice-manual-cerebro.md) · [Detailed Architecture (PT-BR)](docs/guias/ARQUITETURA.md) · [Privacy Policy](PRIVACY.md) · [Security](SECURITY.md)
+Memory for AI agents that withdraws a conclusion when the source behind it changes.
 
-[![CI](https://github.com/leoguimaraes49/epistemic-memory-core/actions/workflows/testes.yml/badge.svg)](https://github.com/leoguimaraes49/epistemic-memory-core/actions/workflows/testes.yml)
-[![M8ven Score](https://m8ven.ai/badge/mcp/leoguimaraes49-epistemic-memory-core-19kbfa?v=61b230699d7b3e147b2f0bc30c189d6e)](https://m8ven.ai/mcp/leoguimaraes49-epistemic-memory-core-19kbfa?s=readme)
-[![Python 3.11 | 3.12](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg)](https://www.python.org/)
-[![MCP 1.26](https://img.shields.io/badge/protocol-MCP%201.26%20%7C%20SDK%20%7C%20REST-purple.svg)](https://modelcontextprotocol.io/)
-[![ONNX Local](https://img.shields.io/badge/embeddings-E5--multilingual%20(ONNX%20Local)-green.svg)](https://github.com/microsoft/onnxruntime)
-[![SQLite + Markdown](https://img.shields.io/badge/storage-SQLite%20%2B%20Markdown-orange.svg)](https://obsidian.md/)
-[![28 suites](https://img.shields.io/badge/tests-28%20suites-blue.svg)](#local-vector-search-and-28-automated-test-suites)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![v0.5.9](https://img.shields.io/badge/version-v0.5.9-blueviolet.svg)](https://github.com/leoguimaraes49/epistemic-memory-core/releases/tag/v0.5.9)
+[Leia em português](README.pt-BR.md)
 
-![Stale-on-Write Cascade Demo](docs/demo-stale-cascade.gif)
+An agent reads a quote, concludes that the purchase fits the budget, and stores both. A week later the vendor raises the price. In many memory setups the quote gets updated and the old conclusion stays, ready to be retrieved as if it were still true.
 
-> *Live engine capture (`900×500` GIF89a, reproducible via [`scripts/generate_demo_asset.py`](scripts/generate_demo_asset.py); vector fallback: [`docs/demo-stale-cascade.svg`](docs/demo-stale-cascade.svg)): rectifying an engineering quote (`Rev 1 -> Rev 2`) instantly suspends 5 dependent derived records, marks the `lab-assurance-2` receipt `stale`, and excludes all 5 stale records from search (`excluded_stale=5`) with **0 extra LLM calls**.*
+Here every conclusion records which revision of which source it came from. When a source changes, everything that rests on the old revision leaves the search results, directly or through other conclusions.
 
-![Architecture Overview](docs/architecture-en.jpg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/cascade-en-dark.svg">
+  <img src="docs/figures/cascade-en-light.svg" alt="A vendor quote changes from 225,000 to 261,000 USD. The two conclusions that depended on it are struck out, and a search now returns only the quote.">
+</picture>
 
-> For scenario-specific Mermaid flowcharts, the end-to-end transactional sequence diagram, the 25-module `src/` reference table, and the 17-chapter normative index, see [`docs/guias/ARQUITETURA.md`](docs/guias/ARQUITETURA.md).
+## Try it
 
----
-
-## Benchmark: Baseline RAG vs. Epistemic Memory Core
-
-Deterministic evaluation across **28 concrete failure cases** spanning 4 failure classes + **4/4 positive controls** (full per-case breakdown in [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md)):
-
-| Metric | Baseline RAG | Epistemic Memory Core | Cases |
-| :--- | :---: | :---: | :---: |
-| **Stale Leak Rate** (post-rectification) | **100.0%** (7/7) | **0.0%** (0/7) | 7 |
-| **Misattribution Leak Rate** (`atribuicao.py`) | **100.0%** (7/7) | **0.0%** (0/7) | 7 |
-| **False Claim Acceptance Rate** (`lab-assurance-2`) | **100.0%** (7/7) | **0.0%** (0/7) | 7 |
-| **Replay Drift Rate** (across restarts & edits) | **100.0%** (7/7) | **0.0%** (0/7) | 7 |
-| **Overall Epistemic Failure Rate** | **100.0%** | **0.0%** | 28 |
-| **Extra LLM Calls Required** | **0** | **0** | — |
-| **Multi-Step Workflow Latency P50 / P95** *(1–8 chained ops/case)* | 0.20 ms / 0.96 ms *(RAM-only)* | 58.98 ms / 518.14 ms *(ACID disk)* | 28 |
-| **Single-Op P50** *(Firewall / Warm Recall / ACID Write)* | — / — / 19.80 ms *(SQLite `FULL`)* | 8.84 ms / 31.66 ms / 61.32 ms | 5 runs |
-| **Positive Controls Passed** | — | **4/4** | 4 |
-
-> **Latency note:** Workflow P50/P95 spans 1-op checks up to 7–8 chained ACID disk writes + client restarts against a volatile in-memory `dict` baseline. On the same disk, plain SQLite `PRAGMA synchronous=FULL` Baseline RAG already takes **19.80 ms** per single write and **65.88 ms** for the 4-op `stale-01` workflow while still leaking **100.0%** of stale summaries; EMC delivers **0.0% leaks** at **8.84 ms** firewall rejection, **31.66 ms** warm / **36.24 ms** cold recall, **40.10 ms** `lab-assurance-2` proof (**11.57 ms** replay), **61.32 ms** durable write, and **105.60 ms** rectify + cascade (see [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md)).
-
-Reproduce locally (isolated temp workspaces under `testes_temporarios/`, auto-cleaned on exit):
-```bash
-CEREBRO_PESSOAL_ACESSO=permitido PYTHONUTF8=1 PYTHONPATH=src ./.venv/bin/python benchmarks/stale_rag_vs_emc.py --markdown
-```
-
----
-
-## What the Engine Solves
-
-1. **Premise Drift Without Invalidation (*Stale-on-Write*):** When a primary source (`30_Fontes`) is rectified or excluded, dependent assertions, syntheses, scores, and receipts automatically transition to review and drop out of live search, preserving full revision chains and deterministic blast-radius inspection (`Knowledge.lineage`).
-2. **Cross-Speaker Misattribution:** The deterministic attribution firewall (`src/atribuicao.py`) validates person entities, aliases, pronouns, numeric metrics, and literal quotes before committing assertions — blocking cross-speaker swaps and first-person leakage from external documents.
-3. **Dirty Reads, Torn Writes & Replay Drift:** Every mutation requires an idempotency `operation_key`, stages proposals in SQLite (`PRAGMA synchronous=FULL`), holds exclusive OS file locks across `fsync` and `COMMIT`, and binds an immutable historical operation receipt to that key — strictly separating historical revision proof from live `current_state` queries across restarts.
-4. **Blending of Evidence and Inference:** Immutable primary sources (`30_Fontes`) stay physically separated from derived knowledge (`10_Entidades`, `20_Afirmacoes`, `50_Sinteses`), paired with a zero-LLM Python standard-library claim verifier (`lab-assurance-2`: RFC-6901 `field`, strict integer `sum`, and acyclic `chain`).
-
----
-
-## Included Ecosystem (100% Functional Without Mandatory AI)
-
-| Component | Role & Access Surface | AI Requirement |
-| :--- | :--- | :--- |
-| [`src/`](src/) ([Architecture](docs/guias/ARQUITETURA.md)) | **Core Engine, MCP Server (`ponte_pessoal.py`, 33 tools), CLI (`emc` / `linhagem`), Dashboard (`:8080`) & Evolution Lab (`melhorias.py`):** ACID storage, hybrid RRF search, and 4-class deterministic optimization. | **None** (MCP optional) |
-| [`apps/dossie_studio/`](apps/dossie_studio/README.md) | **Epistemic Dossier Studio (`emc-dossie`, `:8090`):** local web workbench and CLI for auditing engineering quotes, legal contracts, and research protocols with *stale-on-write* simulation. | **None** |
-| [`apps/agent_memory_sdk/`](apps/agent_memory_sdk/README.md) | **Agent Memory SDK (`in-process`), English MCP Server (`emc-mcp-en`, 13 tools) & `EpistemicAgentGuard` (`grok_guard.py`):** typed Python client, pure-stdlib self-verifying guardrail loop for **xAI Grok / OpenAI-compatible APIs** with dark-mode HTML/JSON audit reports, plus Gemini and LangGraph tool schemas. | **Optional** (0-key offline demo included) |
-| [`apps/http_gateway/`](apps/http_gateway/README.md) | **HTTP Gateway & SVG Graph (`emc-gateway`, `:8095`):** polyglot REST JSON v1 server + interactive SVG Lineage Explorer with `read_only` UI bootstrap sessions and `read_write` operator `Bearer` tokens. | **None** |
-
-```bash
-# 1-command self-verifying xAI Grok guardrail demo (zero API keys, offline simulation + HTML audit report)
-./.venv/bin/python examples/grok_epistemic_agent.py --offline-demo --cleanup
-
-# Launch interactive Dossier Studio (presets: engenharia_cotacao, juridico_contrato, pesquisa_decisao)
-./.venv/bin/python apps/dossie_studio/cli.py --workspace ./testes_temporarios/dossier serve --preload engenharia_cotacao
-
-# Run multi-agent Python SDK demo (creates and cleans up only its own disposable child directory)
-./.venv/bin/python apps/agent_memory_sdk/cli_demo.py --workspace ./testes_temporarios/sdk-demo --cleanup
-
-# Start REST v1 Gateway + SVG Lineage Explorer at http://127.0.0.1:8095 and inspect lineage via CLI
-./.venv/bin/python apps/http_gateway/cli.py --workspace ./testes_temporarios/gw-demo serve --port 8095 --seed-demo
-./.venv/bin/python src/cli.py linhagem <RECORD_ID>
-```
-
----
-
-## Getting Started (Editable Clone vs. Standalone Wheel + Scope Authorization)
-
-### 1. Install (Python 3.11 or 3.12 — Linux, macOS, and Windows)
+No API key, no model download, nothing to install beyond Python 3.11 or 3.12.
 
 ```bash
 git clone https://github.com/leoguimaraes49/epistemic-memory-core.git
 cd epistemic-memory-core
-python3 -m venv .venv
-./.venv/bin/python -m pip install -r requirements-execucao04.txt
-
-# Option A — Editable clone setup (exposes emc, emc-mcp, emc-mcp-en, emc-dashboard, emc-verifier, emc-dossie, emc-gateway):
-./.venv/bin/python -m pip install --no-deps -e .
-
-# Option B — Standalone Wheel install (bundles 00_Manual/*.md and config/*.json in emc_resources to run outside the clone):
-./.venv/bin/python -m pip install --no-deps .
+python examples/quickstart.py
 ```
-
-*(On Windows PowerShell, replace `./.venv/bin/python` with `.\.venv\Scripts\python.exe`.)*
-
-### 2. Workspace Scope Authorization (`EMC_SYSTEM`, `EMC_VAULT`, `EMC_AUTHORIZED_ROOTS`)
-`nucleo.is_authorized_scope` validates workspace paths **before** creating any directory or SQLite file. By default, only the configured primary pair (`EMC_SYSTEM` + `EMC_VAULT`) and disposable paths under `testes_temporarios/` are permitted; unauthorized directories raise `Invalid("raiz fora do escopo autorizado")` while leaving empty target folders untouched.
-
-To operate outside the git clone (for instance, from an installed `.whl` in a separate project), explicitly authorize the external root via **`EMC_AUTHORIZED_ROOTS`** (separated by `:` on Linux/macOS or `;` on Windows) or set `EMC_SYSTEM` and `EMC_VAULT`:
-
-```bash
-# Running outside the git clone from an installed wheel (emc, emc-gateway, emc-dossie, or Python SDK):
-export CEREBRO_PESSOAL_ACESSO="permitido"
-export EMC_AUTHORIZED_ROOTS="/srv/external-emc-workspaces"
-export EMC_GATEWAY_TOKEN="local-operator-secret-token"
-
-emc-gateway --workspace "/srv/external-emc-workspaces/audit-run" serve --port 8095 --seed-demo
-```
-
-To initialize a clean Obsidian vault inside the clone:
-```bash
-./.venv/bin/python scripts/iniciar-template.py --destino ./meu-cofre --nome "My Vault"
-./.venv/bin/python src/dashboard.py   # Local operational dashboard at http://127.0.0.1:8080
-```
-
-### 3. HTTP Gateway Local Trust Boundary (`read_only` vs. `read_write`)
-On shared machines or multi-agent sandboxes with mixed trust levels, loopback binding (`127.0.0.1:8095`) strictly separates visual graph inspection from mutations:
-
-| Credential | Scope | Permitted Operations | Behavior on Mutating `POST` Endpoints |
-| :--- | :--- | :--- | :--- |
-| `ui_session_token` (bootstrapped via `GET /`) | `read_only` | `GET /api/v1/health`, `/api/v1/graph`, `/api/v1/lineage/<id>`, and non-mutating search | Rejected with **`HTTP 403`** (`insufficient_scope`) on `/sources`, `/sources/rectify`, `/knowledge`, and `/verify-claims` |
-| Operator Token (`--api-token` / `EMC_GATEWAY_TOKEN`) | `read_write` | Full read access + source creation, rectification, knowledge writes, and `lab-assurance-2` claim receipts | Authorized via constant-time `Authorization: Bearer <token>` or unlocked in-memory in the UI header |
-
-### 4. Connecting AI Agents (English MCP `emc-mcp-en` + Canonical MCP + xAI Grok Guardrail)
-
-**Option A — English-First MCP Server (`emc-mcp-en`, `stdio`, 13 annotated tools):**
-Wraps `EpistemicMemoryClient` with 5 pure read-only tools (`memory_status`, `blast_radius`, `inspect_lineage`, `read_record`, `read_receipt` — zero disk writes, `mode=ro` SQLite, un-rate-limited) and 8 rate-limited stateful tools (`remember_source`, `rectify_source`, `register_entity`, `assert_fact`, `synthesize_knowledge`, `verify_claims`, `recall_context`, `prepare_decision`), enforcing default-deny `CEREBRO_PESSOAL_ACESSO=permitido` and pre-creation `is_authorized_scope`:
-
-```json
-{
-  "mcpServers": {
-    "epistemic_memory": {
-      "command": "emc-mcp-en",
-      "args": ["--workspace", "/absolute/path/to/authorized-workspace"],
-      "env": {
-        "CEREBRO_PESSOAL_ACESSO": "permitido",
-        "EMC_AUTHORIZED_ROOTS": "/absolute/path/to/authorized-workspace"
-      }
-    }
-  }
-}
-```
-*(Or run directly from the clone with `python apps/agent_memory_sdk/mcp_server_en.py --workspace ...` or via `EMC_WORKSPACE`. For the full 33-tool canonical PT-BR MCP server, run `emc-mcp` / `src/ponte_pessoal.py`.)*
-
-**Option B — Flagship xAI Grok / OpenAI-Compatible Self-Verifying Guardrail (`EpistemicAgentGuard`):**
-Zero-extra-dependency middleware ([`apps/agent_memory_sdk/grok_guard.py`](apps/agent_memory_sdk/grok_guard.py)) with strict TLS + SSRF allowlist (`api.x.ai`, `api.openai.com`, or explicit loopback) and automatic secret redaction. It intercepts tool-calling loops, verifies answers via `lab-assurance-2`, catches mid-session premise drift (`Rev 1 -> Rev 2`), blocks stale outputs, retries with explicit revision diff context, and exports a single-file dark-mode HTML/JSON/Markdown audit report:
-
-```bash
-# 1-command zero-API-key offline demo (blocks misattribution + stale Rev 1 approval -> retries on Rev 2):
-./.venv/bin/python examples/grok_epistemic_agent.py --offline-demo --export-html testes_temporarios/grok_audit.html --cleanup
-
-# Live xAI Grok (grok-3) run against https://api.x.ai/v1:
-XAI_API_KEY="xai-..." ./.venv/bin/python examples/grok_epistemic_agent.py --live --model grok-3 --export-html testes_temporarios/grok_live.html --cleanup
-```
-
-```python
-from apps.agent_memory_sdk import EpistemicAgentGuard, EpistemicMemoryClient
-
-memory = EpistemicMemoryClient.from_workspace("./testes_temporarios/grok-agent")
-guard = EpistemicAgentGuard(memory, model="grok-3", base_url="https://api.x.ai/v1")
-result = guard.run("Should we approve the NebulaCompute cluster quote under the CFO budget ceiling?")
-# result.status -> "verified" | "verified_after_retry" | "blocked" (with SHA-256 receipt & audit_report)
-```
-
-See [`apps/agent_memory_sdk/README.md`](apps/agent_memory_sdk/README.md) and operational guides (PT-BR): [Execution 0.2](docs/guias/EXECUCAO.md), [Autonomy 0.3](docs/guias/AUTONOMIA.md), and [Integrated Execution 0.4](docs/guias/EXECUCAO-INTEGRADA.md).
-
----
-
-## Lean Repository Layout
 
 ```text
-├── 00_Manual/                   # Immutable 17-chapter normative specification (SHA-256 manifest protected)
-├── apps/                        # Applications and adapters built over canonical engine contracts
-│   ├── agent_memory_sdk/        # Python SDK + English MCP (mcp_server_en.py) + xAI Grok Guardrail (grok_guard.py)
-│   ├── dossie_studio/           # Web workbench (:8090) + CLI for engineering, legal & research audits
-│   └── http_gateway/            # REST JSON v1 gateway (:8095) + SVG Explorer (read_only UI / read_write Bearer)
-├── benchmarks/                  # Reproducible Baseline RAG vs. EMC benchmark (stale_rag_vs_emc.py + RESULTS.md)
-├── config/                      # Runtime & queue manifests (manual_manifest.json, execucao.json, autonomia.json)
-├── docs/                        # Animated stale-cascade demo (GIF/SVG), diagrams & docs/guias/ARQUITETURA.md
-├── examples/                    # 1-command runnable examples (grok_epistemic_agent.py)
-├── scripts/                     # iniciar-template.py, generate_demo_asset.py, benchmark_escala.py, stress_caos_concorrencia.py
-├── src/                         # Core transactional engine (25 Python modules + emc_resources in wheel builds)
-├── tests/                       # 28 official automated test suites + MCP & showcase/innovation suites
-├── LICENSE                      # MIT License (OSI-approved open source)
-├── PRIVACY.md / SECURITY.md     # Local-first privacy policy and security policy
-├── README.md / README.pt-BR.md  # Primary English documentation and Brazilian Portuguese mirror
-├── pyproject.toml / setup.py    # v0.5.9 PyPI-ready metadata, wheel resources & 7 CLI entrypoints (emc, emc-mcp, emc-mcp-en, emc-dashboard, emc-verifier, emc-dossie, emc-gateway)
-└── requirements-execucao04.txt  # Pinned Python dependencies
+Recalled before the price change:
+   Approve the vendor
+   Vendor quote
+   Cluster fits the budget
+Recalled after:
+   Vendor quote
 ```
 
----
+The whole example is [60 lines of Python](examples/quickstart.py).
 
-## Local Vector Search and 28 Automated Test Suites
+## Does it work, and what does it cost?
 
-Semantic retrieval runs `intfloat/multilingual-e5-small` locally on CPU via ONNX Runtime, verifying `SHA-256` digests before load and persisting lossless vectors in `recuperacao.sqlite3` (`packed_f64` IEEE-754 binary `BLOB` by default or `json`, rejecting lossy formats such as `packed_f32`). Place both files in `modelos/e5-multilingual-small/` (or point `EMC_EMBEDDINGS_DIR`):
-- [model.onnx](https://huggingface.co/intfloat/multilingual-e5-small/blob/614241f622f53c4eeff9890bdc4f31cfecc418b3/onnx/model.onnx) (470 MB) · [tokenizer.json](https://huggingface.co/intfloat/multilingual-e5-small/blob/614241f622f53c4eeff9890bdc4f31cfecc418b3/tokenizer.json) (17 MB)
+[`benchmarks/staleness_eval.py`](benchmarks/staleness_eval.py) builds 100 random graphs of sources and conclusions, edits one source in each, and counts what an agent would still be given. It compares three strategies: replacing the source text (*upsert*), also dropping conclusions whose direct reference changed (*version check*), and this engine.
 
-All **28 official suites** run continuously across **Ubuntu 24.04 (Python 3.11 & 3.12)**, **macOS 15**, and **Windows Server 2022**:
-- **Wheel Packaging (`1 suite`):** `testes_empacotamento_wheel.py` — clean `.whl` build bundling `emc_resources` and real execution outside the git clone.
-- **Universal Adapters (`3 suites`):** `testes_agent_sdk.py`, `testes_http_gateway.py`, and `testes_dossie_studio.py` — exact historical replay receipts across restarts, `read_only`/`read_write` scopes, pre-mkdir scope validation, and isolated `--cleanup`.
-- **Hardening, Chaos & Scale (`3 suites`):** `testes_hardening_motor.py`, `testes_fuzz_caos.py`, and `testes_auditoria_escala.py` — `Knowledge.lineage`, vector blob self-healing, RFC-6901, Unicode fuzzing, and `os._exit` crash safety.
-- **Self-Evolution Laboratory (`3 suites`):** `testes_evolucao_lab.py`, `testes_melhorias_seguranca.py`, and `testes_operacao_melhorias.py` — reopened SQLite index verification, AST sandbox isolation, and iterative 1,000+ adoption chain auditing.
-- **Core ACID, Queue, Attribution & MCP (`18 suites`):** OS file locks, *stale* cascade, attribution firewall, frozen queue contracts, and MCP protocol (full matrix in [`docs/guias/ARQUITETURA.md`](docs/guias/ARQUITETURA.md#6-matriz-das-28-suítes-oficiais-de-teste-tests)).
+| | upsert | version check | engine |
+| :--- | ---: | ---: | ---: |
+| Outdated conclusions still served | 335 of 335 | 262 of 335 | **0 of 335** |
+| Valid conclusions dropped after a typo fix | **0 of 336** | 78 of 336 | 336 of 336 |
+
+The second row is the price. The engine follows references and does not read meaning, so fixing a typo in a source also suspends everything built on it until someone confirms it again. That suits budgets, contracts and research notes, where a wrong answer costs more than a second look. It does not suit chat history.
+
+Nothing here is specific to this project's algorithm: any system that follows its references all the way down would reach the same zero. What the engine adds is doing it by default, on durable storage, in about 7 ms per write and 3 ms per search on small graphs like these.
+
+There is also a [list of 28 behaviour checks](benchmarks/RESULTS.md), with latency per operation.
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/paths-en-dark.svg">
+  <img src="docs/figures/paths-en-light.svg" alt="Writing goes from the agent through checks, a proposed change in SQLite, a locked Markdown note, and a confirmed change in SQLite. Reading goes from the notes through an integrity check, a validity check and the search back to the agent.">
+</picture>
+
+- **Notes are plain Markdown, and SQLite is the ledger.** You can open, diff and back up the memory with ordinary tools. SQLite records what was proposed and what was confirmed, so a crash between the two leaves a pending write that blocks the note until the same write is repeated and finishes.
+- **Validity is computed when reading.** No background job has to run before a stale conclusion disappears. [`Knowledge.stale`](src/conhecimento.py) compares the revision each record cites with the current one and follows the links from there.
+- **Writes can be retried safely.** Each one carries a key. Repeating the key returns the original result instead of writing twice.
+- **Quotes stay with whoever said them.** A sentence by one person cannot be stored as another person's statement. This is [a set of rules](src/atribuicao.py), not a model, and it refuses what it cannot resolve.
+- **Figures can be checked without a model.** [A small verifier](src/verificador_evidencias.py) confirms fields, sums and dependency chains against the cited source and issues a receipt, which expires when the source changes.
+- **Notes edited outside the engine are set aside.** The hash no longer matches, so that note and whatever depends on it leave the results. The rest keeps working.
+
+Search combines full text, links between records and, if you download the model, local vectors (multilingual E5 on ONNX Runtime). Details are in the [architecture guide](docs/guias/ARQUITETURA.md) (Portuguese).
+
+## Use it in your agent
+
+**Python**
+
+```python
+from apps.agent_memory_sdk import EpistemicMemoryClient
+
+memory = EpistemicMemoryClient.from_workspace("./testes_temporarios/agent")
+quote = memory.remember_source("Vendor quote", "GPU cluster, first year: 225,000 USD.")
+memory.recall_context("cluster cost")
+```
+
+The [SDK](apps/agent_memory_sdk/README.md) also includes a guard that sits between a model and the user, checks each answer against the memory and retries when a source changed mid-conversation. To see it run offline: `python examples/grok_epistemic_agent.py --offline-demo`.
+
+**MCP.** `emc-mcp-en` gives Claude, or any other MCP client, 13 tools. [Setup](docs/setup.md#mcp).
+
+**HTTP.** `emc-gateway` serves a local JSON API and a page that draws which record depends on which. [Setup](docs/setup.md#http-gateway).
+
+## Limits
+
+- It knows what a conclusion cites, not whether the conclusion was right to begin with.
+- An agent that stores a conclusion under the wrong source gets the wrong cascade.
+- One machine, one writer at a time. The HTTP servers only listen on localhost.
+- Notes are not encrypted. Use disk encryption if the content needs it.
+- The specification, the web pages, most code comments and the engine's error messages are in Portuguese. The SDK, the English MCP server and this page are in English.
+
+## Tests
+
+29 suites run on Linux, macOS and Windows for every push. They kill the process mid-write, corrupt files and vectors, run readers and writers against each other and feed the parser hostile text.
 
 ```bash
-CEREBRO_PESSOAL_ACESSO=permitido ./.venv/bin/python src/cli.py autotestes
-CEREBRO_PESSOAL_ACESSO=permitido ./.venv/bin/python scripts/stress_caos_concorrencia.py --workers 6 --ops 15
+pip install -r requirements-execucao04.txt
+CEREBRO_PESSOAL_ACESSO=permitido python src/cli.py autotestes
 ```
 
-*(On Windows PowerShell: `$env:CEREBRO_PESSOAL_ACESSO = "permitido"; .\.venv\Scripts\python.exe src/cli.py autotestes`.)*
+## More
 
----
+- [Setup](docs/setup.md): installation, workspaces, vectors, MCP, HTTP
+- [Architecture](docs/guias/ARQUITETURA.md) and the [17-chapter specification](00_Manual/indice-manual-cerebro.md), in Portuguese
+- [Changelog](CHANGELOG.md), [security](SECURITY.md), [privacy](PRIVACY.md)
 
-## Conscious Boundaries & License
-
-- **Implemented Controls:** raw-byte `SHA-256` verification, auditable revision chains, platform-specific exclusive file locks held across SQLite `COMMIT` (`CreateFileW dwShareMode=0` on Windows; `flock` + `verify_posix_file` on Linux/macOS — see [Execution Guarantees](00_Manual/manual-cerebro-15-garantias-de-execucao.md#arquivos-controlados-por-plataforma)), pre-mkdir scope validation, and LLM-free `lab-assurance-2` receipts.
-- **Explicit Non-Goals:** the system does not fabricate diagnoses or inferred profiles, does not emit unsupported probabilities, does not transmit local notes to unauthorized external services, and never performs arbitrary code self-modification or privilege escalation.
-- **Privacy & Security:** local-first processing with zero telemetry ([`PRIVACY.md`](PRIVACY.md)), responsible vulnerability reporting ([`SECURITY.md`](SECURITY.md)), and sliding-window rate limiting across local MCP and HTTP surfaces.
-- **License:** open source under the **MIT License** ([`LICENSE`](LICENSE)), copyright **Leonardo Guimarães (`@leoguimaraes49`)**.
+MIT License. Built by [Leonardo Guimarães](https://github.com/leoguimaraes49). Listed on [M8ven](https://m8ven.ai/mcp/leoguimaraes49-epistemic-memory-core-19kbfa?s=readme).

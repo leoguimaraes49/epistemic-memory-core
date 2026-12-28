@@ -1,8 +1,10 @@
 # Benchmark Results: Baseline RAG vs. Epistemic Memory Core
 
-Reproducible, deterministic evaluation comparing a realistic **Baseline RAG** (hybrid lexical + cosine vector index with RRF fusion, mutable source upserts, and heuristic grounding) against **`EpistemicMemoryClient`** (`apps/agent_memory_sdk`) across **28 concrete test cases** spanning 4 failure classes (plus **4/4** positive controls verifying zero false rejections on valid inputs).
+Reproducible, deterministic evaluation comparing a simple **Baseline RAG** (hybrid lexical + cosine vector index with RRF fusion, mutable source upserts, and heuristic grounding) against **`EpistemicMemoryClient`** (`apps/agent_memory_sdk`) across **28 concrete test cases** spanning 4 failure classes (plus **4/4** positive controls verifying zero false rejections on valid inputs).
 
 ## Headline Metrics
+
+> **How to read this table.** These are 28 hand-written checks, seven per guarantee, not a sample of real traffic. The baseline has no revision links, no attribution rules and no claim checks, so it fails every one of them by construction. Read it as a list of behaviours the engine is tested for, not as a measured advantage over RAG in general. For a comparison that includes a stronger alternative, and what the engine gets wrong, see [`staleness_eval.py`](staleness_eval.py).
 
 | Metric | Baseline RAG | Epistemic Memory Core | Cases |
 | :--- | :---: | :---: | :---: |

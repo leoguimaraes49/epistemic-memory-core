@@ -1,12 +1,10 @@
-"""Comprehensive QA & adversarial security tests for benchmarks, demo assets, and EpistemicAgentGuard."""
+"""Comprehensive QA & adversarial security tests for the README examples, the benchmarks and EpistemicAgentGuard."""
 from __future__ import annotations
 
 import http.server
 import json
 import os
-import re
 import socketserver
-import struct
 import subprocess
 import sys
 import tempfile
@@ -36,114 +34,6 @@ from apps.agent_memory_sdk import (
     run_offline_grok_demo,
     validate_endpoint_url,
 )
-
-
-def _decode_gif_frames(data: bytes) -> dict:
-    """Independent GIF89a structural & LZW frame parser (no external libs)."""
-    if not data.startswith(b"GIF89a"):
-        raise AssertionError("Missing GIF89a header")
-    if not data.endswith(b"\x3B"):
-        raise AssertionError("Missing GIF89a trailer 0x3B")
-
-    width, height, packed, _, _ = struct.unpack("<HHBBB", data[6:13])
-    gct_flag = (packed >> 7) & 1
-    gct_size = 1 << ((packed & 0x07) + 1)
-    pos = 13 + (gct_size * 3 if gct_flag else 0)
-
-    frames: list[bytes] = []
-    delays: list[int] = []
-    has_netscape_loop = False
-
-    while pos < len(data):
-        intro = data[pos]
-        pos += 1
-        if intro == 0x3B:
-            break
-        if intro == 0x21:
-            label = data[pos]
-            pos += 1
-            if label == 0xF9:
-                blk_len = data[pos]
-                _, delay_cs, _ = struct.unpack("<BHB", data[pos + 1 : pos + 1 + blk_len])
-                delays.append(delay_cs)
-                pos += 1 + blk_len + 1
-            else:
-                if label == 0xFF and data[pos : pos + 12] == b"\x0BNETSCAPE2.0":
-                    has_netscape_loop = True
-                while True:
-                    sz = data[pos]
-                    pos += 1
-                    if sz == 0:
-                        break
-                    pos += sz
-        elif intro == 0x2C:
-            _, _, fw, fh, fpacked = struct.unpack("<HHHHB", data[pos : pos + 9])
-            pos += 9
-            if fpacked & 0x80:
-                lct_entries = 1 << ((fpacked & 0x07) + 1)
-                pos += lct_entries * 3
-            min_code = data[pos]
-            pos += 1
-            lzw = bytearray()
-            while True:
-                sz = data[pos]
-                pos += 1
-                if sz == 0:
-                    break
-                lzw.extend(data[pos : pos + sz])
-                pos += sz
-
-            # Decompress LZW stream to validate zero corruption
-            clear_code = 1 << min_code
-            eoi_code = clear_code + 1
-            code_size = min_code + 1
-            table: list[bytes] = [bytes([i]) for i in range(clear_code)] + [b"", b""]
-            out = bytearray()
-            prev: bytes | None = None
-            bit_pos = 0
-            total_bits = len(lzw) * 8
-            while len(out) < fw * fh:
-                if bit_pos + code_size > total_bits:
-                    break
-                code = 0
-                for b_i in range(code_size):
-                    if (lzw[(bit_pos + b_i) >> 3] >> ((bit_pos + b_i) & 7)) & 1:
-                        code |= 1 << b_i
-                bit_pos += code_size
-                if code == clear_code:
-                    code_size = min_code + 1
-                    table = [bytes([i]) for i in range(clear_code)] + [b"", b""]
-                    prev = None
-                    continue
-                if code == eoi_code:
-                    break
-                if code < len(table):
-                    entry = table[code]
-                elif code == len(table) and prev is not None:
-                    entry = prev + prev[:1]
-                else:
-                    raise AssertionError(f"Corrupted LZW code {code}")
-                out.extend(entry)
-                if prev is not None and len(table) < 4096:
-                    table.append(prev + entry[:1])
-                    if len(table) == (1 << code_size) and code_size < 12:
-                        code_size += 1
-                prev = entry
-            if len(out) != fw * fh:
-                raise AssertionError(f"Frame pixel count mismatch: {len(out)} != {fw * fh}")
-            frames.append(bytes(out))
-        else:
-            raise AssertionError(f"Unexpected GIF introducer 0x{intro:02x}")
-
-    return {
-        "width": width,
-        "height": height,
-        "frame_count": len(frames),
-        "unique_frames": len({hash(f) for f in frames}),
-        "delays_cs": delays,
-        "looping": has_netscape_loop,
-        "size_bytes": len(data),
-    }
 
 
 class _LocalHTTPServer:
@@ -249,66 +139,37 @@ class BenchmarkAndDemoAssetTests(unittest.TestCase):
         self.assertIn("False Claim Acceptance Rate", results_text)
         self.assertIn("0.0%", results_text)
 
-    def test_demo_gif_svg_assets_and_generator_script(self) -> None:
-        """docs/demo-stale-cascade.gif & .svg are valid, animated, well-formed, and generator runs cleanly."""
-        gif_path = ROOT / "docs" / "demo-stale-cascade.gif"
-        svg_path = ROOT / "docs" / "demo-stale-cascade.svg"
-        self.assertTrue(gif_path.is_file(), "docs/demo-stale-cascade.gif missing")
-        self.assertTrue(svg_path.is_file(), "docs/demo-stale-cascade.svg missing")
-
-        # Validate committed/generated GIF89a asset
-        gif_info = _decode_gif_frames(gif_path.read_bytes())
-        self.assertEqual((gif_info["width"], gif_info["height"]), (900, 500))
-        self.assertEqual(gif_info["frame_count"], 4)
-        self.assertEqual(gif_info["unique_frames"], 4, "All 4 GIF frames must be visually distinct")
-        self.assertTrue(gif_info["looping"], "GIF89a must contain NETSCAPE2.0 loop extension")
-        self.assertLess(gif_info["size_bytes"], 500 * 1024, "GIF must be under 500 KB")
-        self.assertTrue(all(d >= 100 for d in gif_info["delays_cs"]))
-
-        # Validate SVG XML well-formedness & zero embedded JavaScript
-        svg_text = svg_path.read_text(encoding="utf-8")
-        svg_root = ET.fromstring(svg_text.encode("utf-8"))
-        self.assertTrue(svg_root.tag.endswith("svg"))
-        self.assertEqual(svg_root.attrib.get("viewBox"), "0 0 900 500")
-        self.assertNotIn("<script", svg_text.lower())
-        self.assertIsNone(re.search(r"\bon[a-z]+\s*=", svg_text, flags=re.IGNORECASE))
-        for expected_token in ("show1", "show2", "show3", "show4", "SUSPENDED", "STALE", "excluded_stale"):
-            self.assertIn(expected_token, svg_text)
-
-        # Re-run scripts/generate_demo_asset.py into temp output paths and verify cleanup
-        before_demo_dirs = {p.name for p in self.temp_base.glob("demo-asset-*")}
-        tmp_gif = self.base / "regen.gif"
-        tmp_svg = self.base / "regen.svg"
+    def _run_script(self, *args: str) -> str:
         proc = subprocess.run(
-            [
-                sys.executable,
-                str(ROOT / "scripts" / "generate_demo_asset.py"),
-                "--gif-out",
-                str(tmp_gif),
-                "--svg-out",
-                str(tmp_svg),
-                "--json",
-            ],
-            cwd=str(ROOT),
-            env=self._subproc_env(),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=60,
+            [sys.executable, *args], cwd=str(ROOT), env=self._subproc_env(),
+            capture_output=True, text=True, encoding="utf-8", timeout=120,
         )
         self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
-        summary = json.loads(proc.stdout)
-        self.assertEqual(summary["status"], "ok")
-        self.assertTrue(summary["gif"]["valid_gif89a"])
-        self.assertEqual(summary["gif"]["frames"], 4)
+        return proc.stdout
 
-        regen_info = _decode_gif_frames(tmp_gif.read_bytes())
-        self.assertEqual(regen_info["frame_count"], 4)
-        self.assertEqual(regen_info["unique_frames"], 4)
-        ET.fromstring(tmp_svg.read_bytes())
+    def test_quickstart_drops_both_conclusions_and_keeps_the_source(self) -> None:
+        from examples.quickstart import run
 
-        after_demo_dirs = {p.name for p in self.temp_base.glob("demo-asset-*")}
-        self.assertEqual(after_demo_dirs, before_demo_dirs)
+        result = run(str(self.base / "quickstart"))
+        self.assertEqual(sorted(result["before"]), ["Approve the vendor", "Cluster fits the budget", "Vendor quote"])
+        self.assertEqual(result["after"], ["Vendor quote"])
+
+    def test_figures_match_what_the_engine_does(self) -> None:
+        self._run_script("scripts/generate_figures.py", "--check")
+        for svg in (ROOT / "docs" / "figures").glob("*.svg"):
+            self.assertNotIn("<script", svg.read_text(encoding="utf-8").lower())
+            ET.parse(svg)
+
+    def test_staleness_eval_reports_both_the_gain_and_its_price(self) -> None:
+        report = json.loads(self._run_script("benchmarks/staleness_eval.py", "--trials", "6", "--json"))
+        leaked, cosmetic = report["leaked_by_depth"], report["cosmetic_edits"]
+        self.assertEqual(sum(leaked["engine"]), 0)
+        self.assertEqual(leaked["upsert"], report["outdated_by_depth"])
+        self.assertEqual(leaked["version check"][0], 0)
+        self.assertGreater(sum(leaked["version check"]), 0)
+        self.assertEqual(report["unrelated"]["dropped_by_engine"], 0)
+        # Not a success: the engine cannot tell a typo from a new price.
+        self.assertEqual(cosmetic["dropped"]["engine"], cosmetic["dependent_conclusions"])
 
 
 class GrokEpistemicGuardTests(unittest.TestCase):
@@ -365,7 +226,7 @@ class GrokEpistemicGuardTests(unittest.TestCase):
         self.assertIn("<!DOCTYPE html>", html_text)
         self.assertIn(res.audit_report.report_sha256, html_text)
         self.assertIn(str(res.receipt_id), html_text)
-        self.assertIn("VERIFIED AFTER RETRY", html_text)
+        self.assertIn("Verified after a retry", html_text)
 
         md_text = md_api.read_text(encoding="utf-8")
         self.assertIn("# Epistemic Audit Report", md_text)

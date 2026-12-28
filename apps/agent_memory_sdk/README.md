@@ -1,4 +1,4 @@
-# 🧠 Epistemic Agent Memory SDK
+# SDK de memória para agentes
 
 SDK Python *in-process* e adaptador universal de *Function Calling* sobre o **Epistemic Memory Core**, projetado para integrar memória governada e auditável diretamente em malhas multiagente (**xAI Grok**, **OpenAI Agents**, **Google Gemini SDK**, **LangGraph** ou *loops* customizados) sem exigir transporte `stdio` MCP — tanto em clone editável quanto instalado via pacote `.whl` (`pip install .`).
 

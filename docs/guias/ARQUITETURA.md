@@ -1,14 +1,17 @@
-# Arquitetura Detalhada — Epistemic Memory Core (`v0.5.9`)
+# Arquitetura Detalhada — Epistemic Memory Core (`v0.6.0`)
 
 > **Documento de referência técnica complementar ao [`README.md`](../../README.md) ([`README.pt-BR.md`](../../README.pt-BR.md)) e subordinado à especificação normativa em [`00_Manual/`](../../00_Manual/indice-manual-cerebro.md).**
 
-⬅️ [English README](../../README.md) · 🇧🇷 [README em Português](../../README.pt-BR.md) · 📖 [Índice do Manual (17 Capítulos)](../../00_Manual/indice-manual-cerebro.md) · ⚙️ [Execução 0.2](EXECUCAO.md) · 🔄 [Autonomia 0.3](AUTONOMIA.md) · 🧩 [Execução Integrada 0.4](EXECUCAO-INTEGRADA.md)
+[English README](../../README.md) · [README em Português](../../README.pt-BR.md) · [Índice do Manual (17 Capítulos)](../../00_Manual/indice-manual-cerebro.md) · [Execução 0.2](EXECUCAO.md) · [Autonomia 0.3](AUTONOMIA.md) · [Execução Integrada 0.4](EXECUCAO-INTEGRADA.md)
 
 ---
 
 ## 1. Visão Geral em Camadas
 
-![Visão Geral da Arquitetura](../arquitetura.jpg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../figures/paths-pt-dark.svg">
+  <img src="../figures/paths-pt-light.svg" alt="Caminho de gravação e caminho de leitura do motor">
+</picture>
 
 O **Epistemic Memory Core** separa estritamente a **evidência primária imutável** (`30_Fontes`) do **conhecimento derivado** (`10_Entidades`, `20_Afirmacoes`, `50_Sinteses`, `80_Visoes`), operando de forma 100% local sobre SQLite transacional e arquivos Markdown auditáveis por `SHA-256`. O motor funciona integralmente sem chamadas obrigatórias a modelos de linguagem: agentes de IA via MCP, SDK ou REST são consumidores opcionais submetidos ao mesmo firewall determinístico.
 
@@ -130,7 +133,7 @@ flowchart TD
 
 ---
 
-### Cenário C — Ciclo Transacional Ponta a Ponta e Replay de Recibo Histórico (`v0.5.9`)
+### Cenário C — Ciclo Transacional Ponta a Ponta e Replay de Recibo Histórico (`v0.6.0`)
 
 Toda escrita atravessa validação prévia de escopo, proposta durável antes de tocar o arquivo de destino, verificação determinística e persistência de comprovante histórico imutável por `operation_key`:
 
@@ -168,7 +171,7 @@ sequenceDiagram
 
 ---
 
-## 3. Garantias Arquiteturais e Modelo de Segurança Local (`v0.5.9`)
+## 3. Garantias Arquiteturais e Modelo de Segurança Local (`v0.6.0`)
 
 ### 3.1. Recibos Históricos Imutáveis vs. Estado Vigente (`current_state`)
 Quando uma fonte passa por múltiplas revisões (por exemplo, revisão `1 -> 2 -> 3`) e um cliente repete a `operation_key` da criação (`rev 1`) ou da primeira retificação (`1 -> 2`) — inclusive após reiniciar o processo —, o SDK (`estado/sdk_operacoes.sqlite3`) e o HTTP Gateway (`estado/gateway_operacoes.sqlite3`) reconstituem a prova exata daquela operação a partir dos snapshots em `estado/revisoes/<id>/<rev>.md` e `estado/conhecimento_revisoes/`:
@@ -199,13 +202,15 @@ Ao empacotar o projeto em `.whl` (inclusive a partir de `git archive`), os capí
 
 ---
 
-## 4. Referência dos 25 Módulos do Motor ([`src/`](../../src/))
+## 4. Referência dos 27 Módulos do Motor ([`src/`](../../src/))
 
 | Módulo | Responsabilidade Arquitetural |
 | :--- | :--- |
 | `nucleo.py` | Persistência ACID de fontes, validação prévia `is_authorized_scope`, travas SO exclusivas (`CreateFileW` / `flock` + `verify_posix_file`), `SHA-256` e normalização NFC. |
 | `recursos_pacote.py` | Resolução híbrida (repositório ou `importlib.resources` em `emc_resources`) e bootstrap validado por `SHA-256` de `00_Manual/*.md` e `config/*.json` para instalações `.whl`. |
 | `conhecimento.py` | Catálogo canônico (`10_Entidades`, `20_Afirmacoes`, `50_Sinteses`), validação de referências pinadas, cascata *stale-on-write* e `Knowledge.lineage()`. |
+| `exclusao.py` | Exclusão completa de uma fonte: apaga também as cópias do texto guardadas em `estado/`. |
+| `reconciliacao.py` | Lista as notas editadas fora do motor (`notas-isoladas`) e aceita ou recusa a edição (`reconciliar-edicao`). |
 | `atribuicao.py` | Firewall determinístico de atribuição: isolamento de sujeito, homônimos, pronomes, métricas numéricas e citações literais. |
 | `verificador_evidencias.py` | Verificador na biblioteca padrão (zero LLM) para ponteiros RFC-6901 (`field`), somas inteiras estritas sem booleanos (`sum`) e cadeias acíclicas (`chain`). |
 | `evidencias.py` | Adaptador de comprovantes estruturados `lab-assurance-2`, vinculação à geração do cofre e suplementação seletiva. |
@@ -216,7 +221,7 @@ Ao empacotar o projeto em `.whl` (inclusive a partir de `git archive`), os capí
 | `autonomia.py` | Fila persistente (`estado/fila.sqlite3`), trabalhador local em segundo plano e bloqueio preventivo por divergência de `code_hash`. |
 | `recuperacao_fila.py` | Reconciliação segura de tarefas expiradas e contratos de continuação congelados. |
 | `supervisor.py` | Monitoramento local do processo trabalhador e diagnóstico de saúde. |
-| `autoteste.py` | Executor oficial das 28 suítes automatizadas vinculadas à impressão digital criptográfica dos arquivos cobertos. |
+| `autoteste.py` | Executor oficial das 29 suítes automatizadas vinculadas à impressão digital criptográfica dos arquivos cobertos. |
 | `ponte_pessoal.py` | Servidor Model Context Protocol (MCP `1.26`) expondo 33 ferramentas governadas via `stdio`. |
 | `cli.py` | Interface de linha de comando (`emc`): gestão de fontes, conhecimento, demandas, comprovantes, `linhagem` e `autotestes`. |
 | `dashboard.py` | Painel web operacional local (`127.0.0.1:8080`, biblioteca padrão) para inspeção de fila, saúde, buscas e manutenção. |
@@ -257,14 +262,14 @@ Os capítulos abaixo constituem a fonte normativa protegida pelo manifesto `SHA-
 
 ---
 
-## 6. Matriz das 28 Suítes Oficiais de Teste ([`tests/`](../../tests/))
+## 6. Matriz das 29 Suítes Oficiais de Teste ([`tests/`](../../tests/))
 
-Todas as **28 suítes** abaixo são executadas pelo portão criptográfico `src/cli.py autotestes` (além dos scripts independentes de protocolo `tests/teste_mcp.py` e `tests/testes_mcp04.py`) em Ubuntu 24.04 (Python 3.11 e 3.12), macOS 15 e Windows Server 2022:
+Todas as **29 suítes** abaixo são executadas pelo portão criptográfico `src/cli.py autotestes` (além dos scripts independentes de protocolo `tests/teste_mcp.py` e `tests/testes_mcp04.py`) em Ubuntu 24.04 (Python 3.11 e 3.12), macOS 15 e Windows Server 2022:
 
 | Domínio | Suítes Oficiais (`tests/`) | Garantias Exercitadas |
 | :--- | :--- | :--- |
 | **Empacotamento e Distribuição (`1`)** | `testes_empacotamento_wheel.py` | Geração limpa de `.whl` a partir dos arquivos rastreados, presença dos capítulos e manifestos em `emc_resources`, e execução real fora do clone Git (`Store`, SDK e HTTP Gateway). |
 | **Adaptadores Universais (`3`)** | `testes_agent_sdk.py`, `testes_http_gateway.py`, `testes_dossie_studio.py` | Replay idempotente com recibos históricos exatos pré/pós-reinício, escopo `read_only` (`HTTP 403`) vs. `read_write` no Gateway, validação prévia de escopo sem criar pastas, `--cleanup` isolado e cenários do Studio. |
-| **Hardening, Caos e Escala (`3`)** | `testes_hardening_motor.py`, `testes_fuzz_caos.py`, `testes_auditoria_escala.py` | `Knowledge.lineage`, autocura de vetores corrompidos/`NaN`/`Inf`, ponteiros RFC-6901, fuzzing Unicode/dispositivos Windows, matriz de 5+ interlocutores, queda abrupta (`os._exit`) e volume centenário. |
+| **Hardening, Caos e Escala (`4`)** | `testes_hardening_motor.py`, `testes_fuzz_caos.py`, `testes_auditoria_escala.py`, `testes_isolamento_exclusao.py` | `Knowledge.lineage`, autocura de vetores corrompidos/`NaN`/`Inf`, ponteiros RFC-6901, fuzzing Unicode/dispositivos Windows, matriz de 5+ interlocutores, queda abrupta (`os._exit`) e volume centenário. |
 | **Laboratório de Autoevolução (`3`)** | `testes_evolucao_lab.py`, `testes_melhorias_seguranca.py`, `testes_operacao_melhorias.py` | Medição em índice SQLite real (`packed_f64` vs. `json` e rejeição de `packed_f32`), reversão LIFO, isolamento AST (`python -I -B`) e auditoria iterativa de 1.000+ adoções (`valid` / `broken` / `inconclusive`). |
 | **Núcleo ACID, Fila, Atribuição e MCP (`18`)** | `testes.py`, `testes_conhecimento.py`, `testes_autonomia.py`, `testes_decisao.py`, `testes_esquemas.py`, `testes_recuperacao.py`, `testes_coordenador.py`, `testes_execucao.py`, `testes_runtime.py`, `testes_provedores.py`, `testes_mcp_vetores.py`, `testes_evidencias.py`, `testes_persistencia05.py`, `testes_mcp05.py`, `testes_recuperacao_fila.py`, `testes_atribuicao.py`, `testes_continuacoes07.py`, `testes_dashboard.py` | Travas SO exclusivas, reserva atômica, cascata *stale*, firewall de autoria, contratos congelados de fila, recibos `lab-assurance-2`, busca híbrida E5 e segurança dos painéis web locais. |

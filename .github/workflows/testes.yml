@@ -83,3 +83,11 @@ jobs:
                   print(suite['output'])
           raise SystemExit(0 if report['status'] == 'passed' else 1)
           PY
+      - name: Conferir os exemplos e as figuras da página inicial
+        shell: bash
+        run: |
+          python examples/quickstart.py
+          python scripts/generate_figures.py --check
+          python benchmarks/staleness_eval.py --trials 20
+          python tests/testes_showcase_innovation.py
+          python tests/testes_mcp_en.py

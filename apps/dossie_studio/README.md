@@ -1,4 +1,4 @@
-# 🏛️ Epistemic Dossier Studio
+# Dossiê de decisão
 
 Aplicação prática construída sobre o **Epistemic Memory Core** para **auditoria de decisões técnicas, revisão contratual e experimentos rastreáveis**, operando 100% localmente sobre cofres Markdown + SQLite sem dependências externas de front-end.
 
