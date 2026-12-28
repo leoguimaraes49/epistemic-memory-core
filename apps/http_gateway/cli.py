@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import json
+import os
 import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -25,6 +28,58 @@ from apps.http_gateway.server import (
     bootstrap_gateway_workspace,
     create_gateway_server,
 )
+
+
+
+EXIT_ACCESS_NOT_CONFIGURED = 64
+EXIT_PORT_BUSY = 75
+
+
+def _port_in_use(host: str, port: int) -> bool:
+    """Confere se já existe alguém escutando, antes de abrir o cofre para gravação."""
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    with socket.socket(family, socket.SOCK_STREAM) as probe:
+        probe.settimeout(1.0)
+        return probe.connect_ex((host, port)) == 0
+
+
+def _port_busy_message(host: str, port: int) -> str:
+    return (
+        f"ERRO: a porta {port} foi pedida explicitamente e já está em uso em {host}. "
+        "O gateway não troca de porta calado; pare o processo atual ou escolha outra porta."
+    )
+
+
+class _RedactingStream:
+    """Proxy de stdout/stderr: o token do operador nunca sai em log.
+
+    Defesa em profundidade: mesmo que um print futuro, uma dependência ou um traceback tente exibir o token, o valor
+    exato é substituído por <redacted> antes de chegar ao journal/arquivo.
+    """
+
+    def __init__(self, wrapped: Any, secrets: Any = ()) -> None:
+        object.__setattr__(self, "_wrapped", wrapped)
+        object.__setattr__(self, "_secrets", [s for s in secrets if s])
+
+    def add_secret(self, value: Any) -> None:
+        if value and value not in self._secrets:
+            self._secrets.append(value)
+
+    def _scrub(self, text: Any) -> Any:
+        if isinstance(text, str):
+            for secret in self._secrets:
+                if secret in text:
+                    text = text.replace(secret, "<redacted>")
+        return text
+
+    def write(self, text: Any) -> Any:
+        return self._wrapped.write(self._scrub(text))
+
+    def writelines(self, lines: Any) -> None:
+        self._wrapped.writelines([self._scrub(line) for line in lines])
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(object.__getattribute__(self, "_wrapped"), name)
 
 
 def seed_sample_graph(runtime: EpistemicGatewayRuntime) -> dict[str, Any]:
@@ -249,7 +304,15 @@ def main(argv: list[str] | None = None) -> int:
 
     p_serve = sub.add_parser("serve", help="Inicia o servidor HTTP Gateway local (padrão 127.0.0.1:8095)")
     p_serve.add_argument("--host", default=DEFAULT_HOST)
-    p_serve.add_argument("--port", type=int, default=DEFAULT_PORT)
+    p_serve.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help=(
+            f"Porta de escuta. Sem este argumento usa {DEFAULT_PORT} e, se ocupada, tenta as seguintes. "
+            "Porta pedida explicitamente nunca é trocada: se estiver ocupada, a subida falha (código 75)."
+        ),
+    )
     p_serve.add_argument("--api-token", dest="serve_token", default=None, help="Token Bearer de operador ('read_write')")
     p_serve.add_argument("--seed-demo", action="store_true", help="Popula registros iniciais de demonstração")
 
@@ -267,6 +330,21 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     effective_token = getattr(args, "serve_token", None) or args.token
+    _redactor_out = _RedactingStream(sys.stdout, {effective_token, os.environ.get('EMC_GATEWAY_TOKEN', '')})
+    _redactor_err = _RedactingStream(sys.stderr, {effective_token, os.environ.get('EMC_GATEWAY_TOKEN', '')})
+    sys.stdout = _redactor_out  # type: ignore[assignment]
+    sys.stderr = _redactor_err  # type: ignore[assignment]
+    if effective_token:
+        print('AVISO: token via linha de comando fica visível na lista de processos; '
+              'prefira a variável de ambiente EMC_GATEWAY_TOKEN.', file=sys.stderr)
+    if args.cmd == "serve" and os.environ.get("CEREBRO_PESSOAL_ACESSO") != "permitido":
+        print(
+            "ERRO: defina CEREBRO_PESSOAL_ACESSO=permitido antes de subir o gateway. "
+            "Sem isso ele responderia HTTP 403 a tudo, até com o token certo.",
+            file=sys.stderr,
+            flush=True,
+        )
+        return EXIT_ACCESS_NOT_CONFIGURED
     raw_ws = Path(args.workspace).resolve()
     parent_existed = raw_ws.exists()
     run_dir: Path | None = None
@@ -317,12 +395,17 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(report, ensure_ascii=False, indent=2))
             return 0
         if args.cmd == "serve":
+            explicit_port = args.port is not None
+            base_port = args.port if explicit_port else DEFAULT_PORT
+            if explicit_port and base_port != 0 and _port_in_use(args.host, base_port):
+                print(_port_busy_message(args.host, base_port), file=sys.stderr, flush=True)
+                return EXIT_PORT_BUSY
             if args.seed_demo:
                 seed_sample_graph(runtime)
-            max_tries = 1 if args.port == 0 else 20
+            max_tries = 1 if explicit_port else 20
             last_err: OSError | None = None
             for idx in range(max_tries):
-                candidate_port = 0 if args.port == 0 else args.port + idx
+                candidate_port = base_port + idx
                 if candidate_port > 65535:
                     break
                 try:
@@ -333,10 +416,14 @@ def main(argv: list[str] | None = None) -> int:
                     last_err = exc
                     continue
                 bound_port = srv.server_address[1]
-                print(f"Epistemic HTTP Gateway ativo em: http://{args.host}:{bound_port}")
-                print(f"Workspace isolado: {effective_ws}")
-                print("Sessão UI (GET /): escopo 'read_only' (inspeção de grafo e linhagem)")
-                print(f"Authorization (Operador read_write): Bearer {srv.api_token}")  # type: ignore[attr-defined]
+                _redactor_out.add_secret(getattr(srv, 'api_token', None))
+                _redactor_err.add_secret(getattr(srv, 'api_token', None))
+                _redactor_out.add_secret(getattr(srv, 'ui_token', None))
+                _redactor_err.add_secret(getattr(srv, 'ui_token', None))
+                print(f"Epistemic HTTP Gateway ativo em: http://{args.host}:{bound_port}", flush=True)
+                print(f"Workspace isolado: {effective_ws}", flush=True)
+                print("Sessão UI (GET /): escopo 'read_only' (inspeção de grafo e linhagem)", flush=True)
+                # O token do operador não é exibido: ele acabaria no log do sistema.
                 try:
                     srv.serve_forever()
                 except KeyboardInterrupt:
@@ -344,7 +431,10 @@ def main(argv: list[str] | None = None) -> int:
                 finally:
                     srv.server_close()
                 return 0
-            raise OSError(f"Nenhuma porta local disponível a partir de {args.port}") from last_err
+            if explicit_port and last_err is not None and last_err.errno == errno.EADDRINUSE:
+                print(_port_busy_message(args.host, base_port), file=sys.stderr, flush=True)
+                return EXIT_PORT_BUSY
+            raise OSError(f"Nenhuma porta local disponível a partir de {base_port}") from last_err
 
         parser.print_help()
         return 1

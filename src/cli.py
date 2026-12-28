@@ -42,6 +42,13 @@ def main():
     ler_parser = subparsers.add_parser("ler-fonte")
     ler_parser.add_argument("record_id")
 
+    subparsers.add_parser("notas-isoladas")
+    rec_parser = subparsers.add_parser("reconciliar-edicao")
+    rec_parser.add_argument("--key", required=True)
+    rec_parser.add_argument("--record-id", required=True)
+    rec_parser.add_argument("--acao", required=True, choices=("adotar", "restaurar"))
+    rec_parser.add_argument("--motivo", default="")
+
     linhagem_parser = subparsers.add_parser("linhagem")
     linhagem_parser.add_argument("record_id")
 
@@ -87,6 +94,19 @@ def main():
                 from conhecimento import Knowledge
                 from nucleo import Conflict, Invalid, Locked, Uncertain
                 res = Knowledge(p.store).lineage(args.record_id)
+            except (Conflict, Uncertain, Locked, Invalid, OSError, ValueError, KeyError, TypeError) as e:
+                res = p.error(e)
+    elif args.cmd in ("notas-isoladas", "reconciliar-edicao"):
+        if not p.authorized():
+            res = p.blocked()
+        else:
+            from nucleo import Conflict, Invalid, Locked, Uncertain
+            from reconciliacao import notas_isoladas, reconciliar_edicao
+            try:
+                if args.cmd == "notas-isoladas":
+                    res = {"status": "ok", "isoladas": notas_isoladas(p.store)}
+                else:
+                    res = reconciliar_edicao(p.store, args.key, args.record_id, args.acao, args.motivo)
             except (Conflict, Uncertain, Locked, Invalid, OSError, ValueError, KeyError, TypeError) as e:
                 res = p.error(e)
     elif args.cmd == "registrar-fonte":

@@ -1392,7 +1392,8 @@ class EpistemicGatewayRuntime:
             prior_saved = self._load_op_receipt("sources_rectify", op_key)
             with self.store.connect() as conn:
                 prior_store = conn.execute("SELECT status FROM operations WHERE key=?", (op_key,)).fetchone()
-            was_confirmed = (prior_saved is not None) or bool(prior_store and prior_store[0] == "confirmed")
+            # Uma gravação interrompida bloqueia a leitura do cofre até terminar: retomar vem antes de ler.
+            was_confirmed = (prior_saved is not None) or prior_store is not None
 
             if not was_confirmed:
                 before_records, _, _ = self.knowledge.catalog()

@@ -48,7 +48,7 @@ from apps.agent_memory_sdk.client import (
 )
 
 SERVER_NAME = "epistemic-memory-core"
-SERVER_VERSION = "0.5.9"
+SERVER_VERSION = "0.6.0"
 DEFAULT_SCOPE = "proprietario_local"
 DEFAULT_RATE_LIMIT_REQUESTS = 300
 DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60.0
@@ -508,7 +508,19 @@ class _ReadOnlyStore:
             raise Invalid("path outside controlled source folder")
         return resolved
 
-    def read_all(self) -> list[dict[str, Any]]:
+    def _isolate(self, isolated: list | None, ident: str, fname: str, reason: str) -> None:
+        """Mesma regra de `nucleo.Store`: só a nota divergente sai; escrita pendente bloqueia."""
+        from nucleo import Conflict
+
+        with self.connect() as conn:
+            pending = conn.execute(
+                "SELECT 1 FROM operations WHERE record_id=? AND status!='confirmed'", (ident,)
+            ).fetchone()
+        if isolated is None or pending:
+            raise Conflict("external edit detected; reconciliation required")
+        isolated.append({"file": fname, "record_id": ident, "isolated": True, "reason": reason})
+
+    def read_all(self, isolated: list | None = None) -> list[dict[str, Any]]:
         from nucleo import Conflict, Invalid, parse, sha
 
         if _is_redirected(self.vault) or _is_redirected(self.folder):
@@ -532,7 +544,8 @@ class _ReadOnlyStore:
                 with self.connect() as conn:
                     if conn.execute("SELECT 1 FROM tombstones WHERE record_id=?", (ident,)).fetchone():
                         continue
-                raise Conflict("external edit detected; reconciliation required")
+                self._isolate(isolated, ident, fname, "file missing")
+                continue
             if sha(raw) != digest:
                 with self.connect() as conn:
                     if conn.execute("SELECT 1 FROM tombstones WHERE record_id=?", (ident,)).fetchone():
@@ -541,7 +554,8 @@ class _ReadOnlyStore:
                         "SELECT filename,revision,digest FROM records WHERE id=?", (ident,)
                     ).fetchone()
                 if not fresh or fresh[0] != fname or sha(raw) != fresh[2]:
-                    raise Conflict("external edit detected; reconciliation required")
+                    self._isolate(isolated, ident, fname, "external edit")
+                    continue
                 rev, digest = fresh[1], fresh[2]
             parsed = parse(raw)
             if parsed.get("id") != ident or parsed.get("revision") != rev:

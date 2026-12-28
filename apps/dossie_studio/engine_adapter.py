@@ -206,7 +206,14 @@ class DossieWorkspace:
         new_content: str,
         reason: str,
     ) -> dict:
+        resumed = self.store.status(operation_key)["status"] == "proposed"
+        if resumed:
+            # Uma gravação interrompida bloqueia a leitura do cofre até terminar: retomar vem antes de ler.
+            self.store.finish(operation_key)
         before_records, _, _ = self.knowledge.catalog()
+        if resumed and record_id in before_records:
+            source = {**before_records[record_id], "revision": expected_revision}
+            before_records = {**before_records, record_id: source}
         before_stale = self.knowledge.stale(before_records)
         updated = self.store.apply(
             operation_key,

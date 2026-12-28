@@ -141,6 +141,13 @@ def _business_key(kind,payload):
     return kind,application['record_id'],fragment if kind=='assessment_response' else ''
 
 
+class _SnapshotMoved(Exception):
+    """Um registro foi confirmado durante a varredura das pastas; a leitura precisa recomeçar."""
+
+
+CATALOG_ATTEMPTS = 8
+
+
 class Knowledge:
     def __init__(self, sources=None):
         self.sources = sources or Store()
@@ -153,12 +160,14 @@ class Knowledge:
             c.execute('CREATE TABLE IF NOT EXISTS searches(id TEXT PRIMARY KEY, created_at TEXT, query TEXT, result TEXT)')
             c.execute('CREATE TABLE IF NOT EXISTS business_reservations(record_type TEXT NOT NULL, assessment_id TEXT NOT NULL, item_id TEXT NOT NULL, record_id TEXT, PRIMARY KEY(record_type,assessment_id,item_id))')
             c.execute('CREATE TABLE IF NOT EXISTS prepared_requests(key TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, request TEXT, review_authorized INTEGER NOT NULL DEFAULT 0)')
+            c.execute('CREATE TABLE IF NOT EXISTS copies(record_id TEXT PRIMARY KEY, revision INTEGER, digest TEXT, data BLOB)')
             c.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_ops_pending ON operations(status) WHERE status != 'confirmed'")
 
     @contextmanager
     def connect(self):
         c = sqlite3.connect(self.db, timeout=15)
         c.execute('PRAGMA synchronous=FULL')
+        c.execute('PRAGMA secure_delete=ON')
         try:
             with c: yield c
         finally: c.close()
@@ -185,12 +194,53 @@ class Knowledge:
                 proposed_meta_by_path.setdefault(norm_op_path, []).append(parsed_res)
         return managed_rows, managed_map, managed_by_path, proposed_by_path, proposed_meta_by_path
 
-    def catalog(self, recovering=None):
+    def catalog(self, recovering=None, *, strict=False):
+        """Registros em uso, caminhos e pendências.
+
+        Uma nota editada, movida ou apagada por fora sai sozinha: vai para
+        `issues` com `isolated=True`, e o que depende dela fica suspenso por
+        `stale`. Com `strict=True`, qualquer nota isolada interrompe.
+        """
+        for attempt in range(CATALOG_ATTEMPTS):
+            try:
+                records, paths, issues = self._catalog_once(recovering)
+                break
+            except _SnapshotMoved:
+                time.sleep(0.01 * (attempt + 1))
+        else:
+            raise Conflict('base em mudança contínua durante a leitura; tentar novamente')
+        if strict and any(item.get('isolated') for item in issues):
+            raise Conflict('há nota isolada por edição externa; reconciliar antes de usar')
+        return records, paths, issues
+
+    def _isolation(self, ident, reason):
+        """Confirma que a divergência é estável antes de tirar a nota de uso."""
+        time.sleep(0.025)
+        with self.connect() as c:
+            row = c.execute('SELECT path,digest FROM managed WHERE id=?', (ident,)).fetchone()
+            if not row:
+                raise _SnapshotMoved()
+            pending = [p[0] for p in c.execute("SELECT path FROM operations WHERE status='proposed'").fetchall()]
+        rel = _nfc(row[0].replace('\\', '/'))
+        if any(isinstance(p, str) and _nfc(p.replace('\\', '/')) == rel for p in pending):
+            raise Conflict('edição externa ou efeito pendente; reconciliar antes de usar')
+        try:
+            data = read_exclusive(self.vault / rel)
+        except FileNotFoundError:
+            data = None
+        if data is not None and sha(data) == row[1]:
+            raise _SnapshotMoved()
+        return {'file': rel.rsplit('/', 1)[-1], 'record_id': ident, 'isolated': True,
+                'reason': 'arquivo ausente ou movido' if data is None else reason}
+
+    def _catalog_once(self, recovering=None):
         records, paths, issues = {}, {}, []
+        isolated = {}
+        strangers = []   # arquivos sem dono na lista lida no começo desta varredura
         # Fontes são lidas pela autoridade já existente: hash, revisão e tombstone.
         sources_loader = getattr(self.sources, 'read_all', None)
         if sources_loader is not None:
-            for record in sources_loader():
+            for record in sources_loader(issues):
                 records[record['id']] = record
         else:
             for item in self.sources.list():
@@ -253,6 +303,9 @@ class Knowledge:
                     except FileNotFoundError:
                         continue
                     except (Invalid, ValueError, KeyError, TypeError):
+                        if path_owner is not None and not pending_list and recovering != path_owner[0]:
+                            isolated[path_owner[0]] = self._isolation(path_owner[0], 'edição externa')
+                            continue
                         if path_owner is not None:
                             raise Conflict('edição externa de conhecimento')
                         if pending_list:
@@ -263,14 +316,19 @@ class Knowledge:
                                     and metas[0].get('revision') == 1):
                                 continue
                             raise Conflict('criação de conhecimento ainda não confirmada; reconciliar antes de usar')
+                        strangers.append(rel_path)
                         issues.append({'file': name, 'reason': 'formato não reconhecido'})
                         continue
                     ident = record.get('id')
                     if not isinstance(ident, str) or not ident:
+                        if path_owner is not None and not pending_list and recovering != path_owner[0]:
+                            isolated[path_owner[0]] = self._isolation(path_owner[0], 'edição externa')
+                            continue
                         if path_owner is not None:
                             raise Conflict('edição externa de conhecimento')
                         if pending_list:
                             raise Conflict('criação de conhecimento ainda não confirmada; reconciliar antes de usar')
+                        strangers.append(rel_path)
                         issues.append({'file': name, 'reason': 'formato não reconhecido'})
                         continue
                     actual_sha = sha(data)
@@ -283,22 +341,63 @@ class Knowledge:
                         pending_list = proposed_by_path.get(rel_path)
                         known_digest = managed_map.get(ident)
                     if path_owner is not None and path_owner[0] != ident:
-                        raise Conflict('identidade divergente no caminho controlado')
+                        if pending_list or recovering == path_owner[0]:
+                            raise Conflict('identidade divergente no caminho controlado')
+                        isolated[path_owner[0]] = self._isolation(path_owner[0], 'identidade alterada por fora')
+                        continue
+                    if path_owner is None and known_digest is not None and not pending_list:
+                        # Cópia solta de uma nota controlada (sincronização, duplicação manual).
+                        issues.append({'file': name, 'reason': 'cópia não controlada de um registro; ignorada'})
+                        continue
                     if ident in records:
                         raise Conflict('identidade duplicada no cofre')
                     if known_digest is None and pending_list and recovering != ident:
                         raise Conflict('criação de conhecimento ainda não confirmada; reconciliar antes de usar')
                     if known_digest is not None and known_digest != actual_sha:
                         if recovering != ident:
+                            if not pending_list:
+                                isolated[ident] = self._isolation(ident, 'edição externa')
+                                continue
                             raise Conflict('edição externa ou efeito pendente; reconciliar antes de usar')
                         if not pending_list or not any(op_data == data for op_data in pending_list):
                             raise Conflict('edição externa de conhecimento')
+                    if known_digest is None and not pending_list:
+                        strangers.append(rel_path)
                     records[ident] = record; paths[ident] = path; rel_paths[ident] = rel_path
         for m_id, m_path, _, _ in managed_rows:
             norm_m_path = _nfc(m_path.replace('\\', '/'))
-            if rel_paths.get(m_id) != norm_m_path:
-                raise Conflict('arquivo de conhecimento ausente ou movido externamente; reconciliar antes de usar')
+            if m_id not in isolated and rel_paths.get(m_id) != norm_m_path:
+                # Se a nota existe e confere, ela foi confirmada durante a varredura: recomeça.
+                if recovering == m_id:
+                    raise Conflict('arquivo de conhecimento ausente ou movido externamente; reconciliar antes de usar')
+                isolated[m_id] = self._isolation(m_id, 'arquivo ausente ou movido')
+        if strangers:
+            # O pedido é registrado antes de o arquivo existir. Se o caminho ganhou dono desde
+            # o começo, a nota nasceu durante a varredura (talvez lida ainda vazia): recomeça.
+            _, _, owned, proposed, _ = self._load_db_state()
+            if any(rel in owned or rel in proposed for rel in strangers):
+                raise _SnapshotMoved()
+        issues.extend(isolated[m_id] for m_id in sorted(isolated))
         return records, paths, issues
+
+    def isolated(self):
+        return [item for item in self.catalog()[2] if item.get('isolated')]
+
+    def _refuse_isolated(self, kind, ident, issues):
+        """Escrita segue para o resto do cofre, menos onde a nota isolada decide."""
+        for item in issues:
+            if not item.get('isolated'):
+                continue
+            if ident is not None and item['record_id'] == ident:
+                raise Conflict('registro isolado por edição externa; reconciliar antes de alterar')
+        if kind in ('assessment_response', 'assessment_score'):
+            with self.connect() as c:
+                rows = dict(c.execute('SELECT id,path FROM managed').fetchall())
+            folders = {FOLDERS['assessment_response'], FOLDERS['assessment_score']}
+            for item in issues:
+                path = rows.get(item.get('record_id')) if item.get('isolated') else None
+                if path and PurePosixPath(path.replace('\\', '/')).parent.as_posix() in folders:
+                    raise Conflict('há avaliação isolada por edição externa; reconciliar antes de registrar outra')
 
     def _validate(self, kind, payload, records, current_id=None, *, review_authorized=False):
         if kind not in FOLDERS or not isinstance(payload, dict):
@@ -385,6 +484,14 @@ class Knowledge:
             raise Invalid('derivação sem bases')
         if kind == 'process_definition' and payload['adoption_status'] != 'candidate':
             raise Invalid('uma proposta não pode se autoaprovar ou ampliar permissões')
+
+    def _backfill_copies(self, c, paths):
+        """Guarda a cópia íntegra das notas gravadas antes desta tabela existir."""
+        for ident, digest, revision in c.execute('SELECT m.id,m.digest,m.revision FROM managed m LEFT JOIN copies k ON k.record_id=m.id WHERE k.digest IS NOT m.digest').fetchall():
+            if ident in paths:
+                data = read_exclusive(paths[ident])
+                if sha(data) == digest:
+                    c.execute('INSERT OR REPLACE INTO copies VALUES(?,?,?,?)', (ident, revision, digest, data))
 
     def _pending_requests(self, kind):
         """Inspeciona o diário, não o cofre: também funciona após efeito ainda não confirmado."""
@@ -520,7 +627,9 @@ class Knowledge:
                 self._sync_business_reservations(c,records)
                 self._reserve_business(c,kind,payload,result['id'])
             else:
-                records, paths, _ = self.catalog()
+                records, paths, issues = self.catalog()
+                self._refuse_isolated(kind,ident,issues)
+                self._backfill_copies(c,paths)
                 self._validate(kind,payload,records,ident,review_authorized=review_authorized)
                 self._sync_business_reservations(c,records)
                 if ident:
@@ -587,6 +696,7 @@ class Knowledge:
                 if os.name != 'nt':
                     verify_posix_file(path, fd, data)
             c.execute('INSERT OR REPLACE INTO managed VALUES(?,?,?,?)',(result['id'],path.relative_to(self.vault).as_posix(),sha(data),result['revision']))
+            c.execute('INSERT OR REPLACE INTO copies VALUES(?,?,?,?)',(result['id'],result['revision'],sha(data),data))
             c.execute("UPDATE operations SET status='confirmed',data=NULL WHERE key=?",(key,))
             c.execute('UPDATE prepared_requests SET request=NULL WHERE key=?',(key,))
         return result
@@ -649,7 +759,9 @@ class Knowledge:
                 'limits':['índice reconstruído na consulta','esta auditoria verifica estrutura e vigência; recuperação vetorial é executada pela busca','sem validação clínica','sem execução autônoma de código proposto']}
 
     def read(self, ident):
-        records, _, _ = self.catalog()
+        records, _, issues = self.catalog()
+        if any(item.get('isolated') and item['record_id'] == ident for item in issues):
+            raise Conflict('registro isolado por edição externa; reconciliar antes de usar')
         if ident not in records: raise Invalid('registro inexistente')
         if ident in self.stale(records):
             return {'record':None,'validity':'needs_revalidation','reason':'Conteúdo derivado suspenso até revalidar bases corrigidas ou indisponíveis.'}

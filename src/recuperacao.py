@@ -186,7 +186,7 @@ class Retrieval:
               CREATE TABLE IF NOT EXISTS recipes(key TEXT PRIMARY KEY,query TEXT,steps TEXT,uses INTEGER,last_generation TEXT);''')
     @contextmanager
     def connect(self):
-        c=sqlite3.connect(self.db,timeout=30)
+        c=sqlite3.connect(self.db,timeout=30);c.execute('PRAGMA secure_delete=ON')
         try:
             with c:yield c
         finally:c.close()

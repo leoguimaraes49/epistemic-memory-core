@@ -25,13 +25,13 @@ VAULT_DIRS = [
 ]
 
 def inicializar_novo_cofre(caminho_cofre: Path, nome_usuario: str = "Meu Cérebro Pessoal"):
-    print(f"📁 Inicializando novo cofre em: {caminho_cofre}")
+    print(f"Inicializando novo cofre em: {caminho_cofre}")
     caminho_cofre.mkdir(parents=True, exist_ok=True)
 
     for d in VAULT_DIRS:
         sub = caminho_cofre / d
         sub.mkdir(exist_ok=True)
-        print(f"  ✓ Diretório criado: {d}/")
+        print(f"  Diretório criado: {d}/")
 
     manual_origem = ROOT / "00_Manual"
     if manual_origem.is_dir():
@@ -41,7 +41,7 @@ def inicializar_novo_cofre(caminho_cofre: Path, nome_usuario: str = "Meu Cérebr
                 destino_arq.write_bytes(arq.read_bytes())
 
     # Inicializar os bancos de dados
-    print("\n📦 Inicializando bancos relacionais e ledger atômico...")
+    print("\nInicializando bancos relacionais e ledger atômico...")
     sys_root = Path(os.environ.get("EMC_SYSTEM", str(ROOT))).resolve()
     os.environ.setdefault("EMC_SYSTEM", str(sys_root))
     os.environ.setdefault("EMC_VAULT", str(caminho_cofre.resolve()))
@@ -65,9 +65,9 @@ def inicializar_novo_cofre(caminho_cofre: Path, nome_usuario: str = "Meu Cérebr
             "3. Execute o dashboard (`python src/dashboard.py`) para monitorar o estado em tempo real.\n",
             encoding="utf-8"
         )
-        print("  ✓ Criada nota de introdução: README.md")
+        print("  Criada nota de introdução: README.md")
 
-    print("\n✅ Inicialização concluída com sucesso!")
+    print("\nInicialização concluída com sucesso!")
     print(f"Seu novo cofre limpo está pronto para receber seus dados em: {caminho_cofre}")
 
 if __name__ == '__main__':

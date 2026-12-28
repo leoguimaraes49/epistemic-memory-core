@@ -23,6 +23,7 @@ CODE_FILES = (
     'src/recuperacao.py', 'src/revalidacao.py', 'src/coordenador.py', 'src/execucao.py',
     'src/melhorias.py', 'src/revisoes.py', 'src/verificador_evidencias.py', 'src/evidencias.py',
     'src/recuperacao_fila.py', 'src/atribuicao.py', 'src/supervisor.py', 'src/dashboard.py', 'src/recursos_pacote.py',
+    'src/exclusao.py', 'src/reconciliacao.py', 'tests/testes_isolamento_exclusao.py',
     'tests/testes.py', 'tests/testes_conhecimento.py', 'tests/testes_autonomia.py',
     'tests/testes_decisao.py', 'tests/testes_esquemas.py', 'tests/testes_recuperacao.py',
     'tests/testes_coordenador.py', 'tests/testes_execucao.py', 'tests/testes_runtime.py',
@@ -369,7 +370,11 @@ class Queue:
             with self.connect() as c:c.execute('INSERT OR REPLACE INTO metadata VALUES(?,?)',('runtime_sources',canon(current)))
             return []
         previous=json.loads(row[0]);jobs=[]
+        # Fonte isolada não é fonte nova: ao ser reconciliada, não vira outra demanda.
+        for item in self.sources.isolated():
+            if item['record_id'] in previous:current.setdefault(item['record_id'],previous[item['record_id']])
         for ident,version in current.items():
+            if ident not in notes:continue
             if previous.get(ident)==version or (ident,version[0]) in owned:continue
             note=notes[ident];key='auto-'+sha(canon([ident,version]).encode())[:60]
             demand=engine.start(key,'contribution',{'text':note['payload']['content'],'title':note['title'],

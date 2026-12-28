@@ -647,15 +647,18 @@ class FilenameAndCatalogHardeningTests(unittest.TestCase):
             c.execute("DELETE FROM operations WHERE key='prop-trunc'")
             c.execute("DELETE FROM prepared_requests WHERE key='prop-trunc'")
 
-        # 3) Arquivo gerenciado truncado em disco levanta Conflict
-        ent_path.write_bytes(b'---\ntruncado')
-        with self.assertRaises(Conflict):
-            self.k.catalog()
-
-        # 4) Arquivo gerenciado removido externamente em disco levanta Conflict
-        ent_path.unlink()
-        with self.assertRaises(Conflict):
-            self.k.catalog()
+        # 3 e 4) Arquivo gerenciado truncado ou removido por fora: só ele sai de uso.
+        # Até a 0.5.9 o catálogo inteiro parava; `strict=True` conserva aquele comportamento.
+        for damage in (lambda: ent_path.write_bytes(b'---\ntruncado'), ent_path.unlink):
+            damage()
+            records, _, issues = self.k.catalog()
+            self.assertNotIn(ent['id'], records)
+            self.assertIn(src['id'], records)
+            self.assertEqual([i['record_id'] for i in issues if i.get('isolated')], [ent['id']])
+            with self.assertRaises(Conflict):
+                self.k.read(ent['id'])
+            with self.assertRaises(Conflict):
+                self.k.catalog(strict=True)
 
         # Restaura bytes originais -> catálogo volta a ficar íntegro
         ent_path.write_bytes(original_bytes)
