@@ -58,16 +58,21 @@ There is also a [list of 28 behaviour checks](benchmarks/RESULTS.md), with laten
   <img src="docs/figures/paths-en-light.svg" alt="Writing goes from the agent through checks, a proposed change in SQLite, a locked Markdown note, and a confirmed change in SQLite. Reading goes from the notes through an integrity check, a validity check and the search back to the agent.">
 </picture>
 
-- **Notes are plain Markdown, and SQLite is the ledger.** You can open, diff and back up the memory with ordinary tools. SQLite records what was proposed and what was confirmed, so a crash between the two leaves a pending write that blocks the note until the same write is repeated and finishes.
+- **Notes are plain Markdown, and SQLite is the ledger.** You can open, diff and back up the memory with ordinary tools. SQLite records what was proposed and what was confirmed, so if the process dies between the two, repeating the same write finishes it. [What happens at each point](docs/architecture.md#writing-and-reading).
 - **Validity is computed when reading.** No background job has to run before a stale conclusion disappears. [`Knowledge.stale`](src/conhecimento.py) compares the revision each record cites with the current one and follows the links from there.
 - **Writes can be retried safely.** Each one carries a key. Repeating the key returns the original result instead of writing twice.
 - **Quotes stay with whoever said them.** A sentence by one person cannot be stored as another person's statement. This is [a set of rules](src/atribuicao.py), not a model, and it refuses what it cannot resolve.
 - **Figures can be checked without a model.** [A small verifier](src/verificador_evidencias.py) confirms fields, sums and dependency chains against the cited source and issues a receipt, which expires when the source changes.
 - **Notes edited outside the engine are set aside.** The hash no longer matches, so that note and whatever depends on it leave the results. The rest keeps working.
 
-Search combines full text, links between records and, if you download the model, local vectors (multilingual E5 on ONNX Runtime). Details are in the [architecture guide](docs/guias/ARQUITETURA.md) (Portuguese).
+Search combines full text, links between records and, if you download the model, local vectors (multilingual E5 on ONNX Runtime). More in the [architecture page](docs/architecture.md).
 
 ## Use it in your agent
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/parts-en-dark.svg">
+  <img src="docs/figures/parts-en-light.svg" alt="Python agents, MCP clients, other programs and people reach the same engine through the SDK, the MCP server, the HTTP gateway or the command line. The engine checks, links, searches and verifies, and keeps Markdown notes, a SQLite ledger and a search index on the local disk.">
+</picture>
 
 **Python**
 
@@ -91,7 +96,7 @@ The [SDK](apps/agent_memory_sdk/README.md) also includes a guard that sits betwe
 - An agent that stores a conclusion under the wrong source gets the wrong cascade.
 - One machine, one writer at a time. The HTTP servers only listen on localhost.
 - Notes are not encrypted. Use disk encryption if the content needs it.
-- The specification, the web pages, most code comments and the engine's error messages are in Portuguese. The SDK, the English MCP server and this page are in English.
+- The documentation is in English and Portuguese. The web pages, the code comments, the engine's error messages and the full specification are still only in Portuguese.
 
 ## Tests
 
@@ -105,7 +110,8 @@ CEREBRO_PESSOAL_ACESSO=permitido python src/cli.py autotestes
 ## More
 
 - [Setup](docs/setup.md): installation, workspaces, vectors, MCP, HTTP
-- [Architecture](docs/guias/ARQUITETURA.md) and the [17-chapter specification](00_Manual/indice-manual-cerebro.md), in Portuguese
+- [Architecture](docs/architecture.md): what is stored, how a change spreads, where to look in the code
+- [Python SDK](apps/agent_memory_sdk/README.md), [HTTP gateway](apps/http_gateway/README.md), [decision dossier](apps/dossie_studio/README.md)
 - [Changelog](CHANGELOG.md), [security](SECURITY.md), [privacy](PRIVACY.md)
 
 MIT License. Built by [Leonardo Guimarães](https://github.com/leoguimaraes49). Listed on [M8ven](https://m8ven.ai/mcp/leoguimaraes49-epistemic-memory-core-19kbfa?s=readme).

@@ -39,7 +39,7 @@ dependencies = [
 Homepage = "https://github.com/leoguimaraes49/epistemic-memory-core"
 Repository = "https://github.com/leoguimaraes49/epistemic-memory-core"
 Issues = "https://github.com/leoguimaraes49/epistemic-memory-core/issues"
-Documentation = "https://github.com/leoguimaraes49/epistemic-memory-core/blob/main/docs/guias/ARQUITETURA.md"
+Documentation = "https://github.com/leoguimaraes49/epistemic-memory-core/blob/main/docs/architecture.md"
 "Privacy Policy" = "https://github.com/leoguimaraes49/epistemic-memory-core/blob/main/PRIVACY.md"
 
 [project.scripts]

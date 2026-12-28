@@ -11,6 +11,7 @@
 
 - A note edited outside the engine stopped every search. Now only that note, and whatever depends on it, leaves the results. `emc notas-isoladas` lists them and `emc reconciliar-edicao` accepts or rejects the edit. Two core tests that expected the full stop were changed to match; the old behaviour is still available with `strict=True`.
 - Reading while another process writes could report a conflict that did not exist, or fail on a file that had just been created.
+- If the process died while a source was being corrected, every search stopped and repeating the correction did not help. In the SDK, the gateway and the dossier, repeating it now finishes the interrupted write.
 - Excluding a source left copies of its text in the internal state folder.
 - If you asked the gateway for a port that was busy, it moved to another one without saying so. It now stops with exit code 75. Without `CEREBRO_PESSOAL_ACESSO=permitido` it stops with exit code 64 instead of starting and refusing every request.
 
@@ -18,7 +19,7 @@
 
 - `examples/quickstart.py`, which needs only Python.
 - `benchmarks/staleness_eval.py`, which compares three strategies and also counts what the engine gets wrong.
-- `docs/setup.md`.
+- A new architecture page, a setup guide and pages for the SDK, the gateway and the dossier, all in English and Portuguese.
 - The README examples, the figures and the English MCP server are now tested in CI.
 
 ### Changed
@@ -29,7 +30,7 @@
 
 ### Removed
 
-- The animated demo, the old architecture images and the script that drew them.
+- The animated demo, the old architecture images and the script that drew them. `docs/guias/ARQUITETURA.md` became `docs/architecture.pt-BR.md`.
 
 ## 0.5.9 and earlier
 

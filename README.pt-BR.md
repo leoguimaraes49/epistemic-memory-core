@@ -49,7 +49,7 @@ A segunda linha é o preço. O motor segue referências e não lê significado, 
 
 O resultado não depende de um algoritmo exclusivo daqui: qualquer sistema que siga as referências até o fim chegaria ao mesmo zero. O que o motor acrescenta é fazer isso por padrão, em armazenamento durável, com cerca de 7 ms por gravação e 3 ms por busca num grafo pequeno.
 
-Há também uma [lista de 28 verificações de comportamento](benchmarks/RESULTS.md), com o tempo de cada operação.
+Há também uma [lista de 28 verificações de comportamento](benchmarks/RESULTS.md) (em inglês), com o tempo de cada operação.
 
 ## Como funciona
 
@@ -58,16 +58,21 @@ Há também uma [lista de 28 verificações de comportamento](benchmarks/RESULTS
   <img src="docs/figures/paths-pt-light.svg" alt="A gravação vai do agente às verificações, à mudança proposta no SQLite, à nota Markdown travada e à mudança confirmada no SQLite. A leitura vai das notas à conferência de integridade, à de validade, à busca e de volta ao agente.">
 </picture>
 
-- **As notas são Markdown comum e o SQLite é o livro de registro.** Dá para abrir, comparar e copiar a memória com qualquer ferramenta. O SQLite guarda o que foi proposto e o que foi confirmado; se o processo cair no meio, a gravação fica pendente e a nota, bloqueada, até a mesma gravação ser repetida e terminar.
+- **As notas são Markdown comum e o SQLite é o livro de registro.** Dá para abrir, comparar e copiar a memória com qualquer ferramenta. O SQLite guarda o que foi proposto e o que foi confirmado; se o processo cair no meio, repetir a mesma gravação termina o serviço. [O que acontece em cada ponto](docs/architecture.pt-BR.md#gravação-e-leitura).
 - **A validade é calculada na leitura.** Nenhuma tarefa precisa rodar antes de uma conclusão vencida sumir. [`Knowledge.stale`](src/conhecimento.py) compara a revisão citada por cada registro com a atual e segue as ligações a partir daí.
 - **Gravar de novo é seguro.** Cada gravação leva uma chave. Repetir a chave devolve o resultado original, sem gravar duas vezes.
 - **A fala fica com quem falou.** A frase de uma pessoa não pode ser guardada como declaração de outra. São [regras](src/atribuicao.py), não um modelo, e elas recusam o que não conseguem resolver.
 - **Números podem ser conferidos sem modelo.** [Um verificador pequeno](src/verificador_evidencias.py) confere campos, somas e cadeias de dependência na fonte citada e emite um comprovante, que vence quando a fonte muda.
 - **Nota editada por fora fica separada.** O hash deixa de bater, e saem dos resultados aquela nota e o que depende dela. O resto continua funcionando.
 
-A busca combina texto, ligações entre registros e, se você baixar o modelo, vetores locais (E5 multilíngue no ONNX Runtime). Detalhes no [guia de arquitetura](docs/guias/ARQUITETURA.md).
+A busca combina texto, ligações entre registros e, se você baixar o modelo, vetores locais (E5 multilíngue no ONNX Runtime). Mais na [página de arquitetura](docs/architecture.pt-BR.md).
 
 ## Use no seu agente
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/parts-pt-dark.svg">
+  <img src="docs/figures/parts-pt-light.svg" alt="Agentes em Python, clientes MCP, outros programas e pessoas chegam ao mesmo motor pelo SDK, pelo servidor MCP, pelo gateway HTTP ou pelo terminal. O motor verifica, liga, busca e confere, e guarda notas Markdown, um registro SQLite e um índice de busca no disco local.">
+</picture>
 
 **Python**
 
@@ -79,11 +84,11 @@ quote = memory.remember_source("Cotação", "Cluster de GPU, primeiro ano: 225.0
 memory.recall_context("custo do cluster")
 ```
 
-O [SDK](apps/agent_memory_sdk/README.md) traz também uma proteção que fica entre o modelo e o usuário, confere cada resposta com a memória e tenta de novo quando uma fonte mudou no meio da conversa. Para ver sem internet: `python examples/grok_epistemic_agent.py --offline-demo`.
+O [SDK](apps/agent_memory_sdk/README.pt-BR.md) traz também uma proteção que fica entre o modelo e o usuário, confere cada resposta com a memória e tenta de novo quando uma fonte mudou no meio da conversa. Para ver sem internet: `python examples/grok_epistemic_agent.py --offline-demo`.
 
-**MCP.** `emc-mcp` oferece 33 ferramentas em português e `emc-mcp-en`, 13 em inglês, para o Claude ou outro cliente MCP. [Como ligar](docs/setup.md#mcp).
+**MCP.** `emc-mcp` oferece 33 ferramentas em português e `emc-mcp-en`, 13 em inglês, para o Claude ou outro cliente MCP. [Como ligar](docs/setup.pt-BR.md#mcp).
 
-**HTTP.** `emc-gateway` abre uma API JSON local e uma página que desenha qual registro depende de qual. [Como ligar](docs/setup.md#http-gateway).
+**HTTP.** `emc-gateway` abre uma API JSON local e uma página que desenha qual registro depende de qual. [Como ligar](docs/setup.pt-BR.md#gateway-http).
 
 ## Limites
 
@@ -103,8 +108,10 @@ CEREBRO_PESSOAL_ACESSO=permitido python src/cli.py autotestes
 
 ## Mais
 
-- [Instalação e configuração](docs/setup.md) (em inglês)
-- [Arquitetura](docs/guias/ARQUITETURA.md) e a [especificação em 17 capítulos](00_Manual/indice-manual-cerebro.md)
-- [Histórico de versões](CHANGELOG.md), [segurança](SECURITY.md), [privacidade](PRIVACY.md)
+- [Instalação e configuração](docs/setup.pt-BR.md)
+- [Arquitetura](docs/architecture.pt-BR.md): o que é guardado, como uma mudança se espalha, onde procurar no código
+- [SDK em Python](apps/agent_memory_sdk/README.pt-BR.md), [gateway HTTP](apps/http_gateway/README.pt-BR.md), [dossiê de decisão](apps/dossie_studio/README.pt-BR.md)
+- [Especificação em 17 capítulos](00_Manual/indice-manual-cerebro.md)
+- Em inglês: [histórico de versões](CHANGELOG.md), [segurança](SECURITY.md), [privacidade](PRIVACY.md)
 
 Licença MIT. Feito por [Leonardo Guimarães](https://github.com/leoguimaraes49). Listado no [M8ven](https://m8ven.ai/mcp/leoguimaraes49-epistemic-memory-core-19kbfa?s=readme).

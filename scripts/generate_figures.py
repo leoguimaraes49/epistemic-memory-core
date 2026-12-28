@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the README figures. The first one is checked against a real run of the engine.
+"""Draws the figures of the README and the architecture page. The first one is checked against a real run of the engine.
 
     python scripts/generate_figures.py            # writes docs/figures/*.svg
     python scripts/generate_figures.py --check    # fails if the files are out of date
@@ -44,6 +44,15 @@ TEXT = {
               ("Integrity", "file matches its hash?"), ("Markdown notes", "and SQLite")],
         "alt2": "Writing goes from the agent through checks, a proposal in SQLite, a locked Markdown file and a confirmation "
                 "in SQLite. Reading verifies file hashes and cited revisions before search returns anything.",
+        "parts": ["Who uses it", "Comes in through", "Engine", "On your disk"],
+        "users": [("Your Python agent", "SDK"), ("Claude or any MCP client", "MCP server"),
+                  ("A program in any language", "HTTP gateway"), ("You", "Terminal, web pages")],
+        "engine": [("Checks", "who said it, what it cites"), ("Knowledge", "links and validity"),
+                   ("Search", "text, links, vectors"), ("Verifier", "sums, fields, chains")],
+        "disk": [("Markdown notes", "the content"), ("SQLite ledger", "what was confirmed"), ("Search index", "can be rebuilt")],
+        "alt3": "Python agents, MCP clients, other programs and people reach the same engine through the SDK, the MCP server, "
+                "the HTTP gateway or the command line. The engine checks, links, searches and verifies, and keeps Markdown "
+                "notes, a SQLite ledger and a search index on the local disk.",
     },
     "pt": {
         "sheets": [("Cotação do fornecedor", ["Cluster, primeiro ano:"]),
@@ -62,6 +71,15 @@ TEXT = {
               ("Integridade", "arquivo confere com o hash?"), ("Notas Markdown", "e SQLite")],
         "alt2": "A gravação vai do agente às verificações, a uma proposta no SQLite, a um arquivo Markdown travado e à confirmação "
                 "no SQLite. A leitura confere hashes e revisões citadas antes de a busca devolver algo.",
+        "parts": ["Quem usa", "Entra por", "Motor", "No seu disco"],
+        "users": [("Seu agente em Python", "SDK"), ("Claude ou cliente MCP", "Servidor MCP"),
+                  ("Outras linguagens", "Gateway HTTP"), ("Você", "Terminal, páginas web")],
+        "engine": [("Verificações", "quem disse, o que cita"), ("Conhecimento", "ligações e validade"),
+                   ("Busca", "texto, ligações, vetores"), ("Verificador", "somas, campos, cadeias")],
+        "disk": [("Notas Markdown", "o conteúdo"), ("Registro SQLite", "o que foi confirmado"), ("Índice de busca", "pode ser refeito")],
+        "alt3": "Agentes em Python, clientes MCP, outros programas e pessoas chegam ao mesmo motor pelo SDK, pelo servidor MCP, "
+                "pelo gateway HTTP ou pelo terminal. O motor verifica, liga, busca e confere, e guarda notas Markdown, um "
+                "registro SQLite e um índice de busca no disco local.",
     },
 }
 
@@ -147,6 +165,31 @@ def paths(lang, theme):
     return svg(width, 238, t["alt2"], out)
 
 
+def parts(lang, theme):
+    t, c = TEXT[lang], THEMES[theme]
+    width, top, row = 860, 44, 52
+    tall = row * 4
+    left, box, right = (1, 236), (452, 210), 716
+    out = [text(x, 18, name, c["soft"], 14.5) for x, name in zip((left[0], left[1], box[0], right), t["parts"])]
+    for i, (user, door) in enumerate(t["users"]):
+        y = top + i * row
+        out.append(f'<path d="M1 {y - 14}H{box[0] - 52}" stroke="{c["rule"]}" stroke-width="1"/>')
+        out.append(text(left[0], y + 17, user, c["ink"], 15.5))
+        out.append(text(left[1], y + 17, door, c["ink"], 16, SERIF, weight=700))
+        out.append(arrow(box[0] - 34, y + 12, box[0] - 8, c["blue"]))
+    out.append(f'<rect x="{box[0]}" y="{top - 14}" width="{box[1]}" height="{tall}" fill="{c["paper"]}" stroke="{c["ink"]}" stroke-width="1.6"/>')
+    for i, (name, detail) in enumerate(t["engine"]):
+        y = top + i * row
+        out.append(text(box[0] + 18, y + 10, name, c["ink"], 17, SERIF, weight=700))
+        out.append(text(box[0] + 18, y + 28, detail, c["soft"], 13.5))
+    for i, (name, detail) in enumerate(t["disk"]):
+        y = top + 14 + i * 66
+        out.append(arrow(right - 50, y + 5, right - 12, c["blue"]))
+        out.append(text(right, y + 10, name, c["ink"], 16, SERIF, weight=700))
+        out.append(text(right, y + 28, detail, c["soft"], 13.5))
+    return svg(width, top + tall, t["alt3"], out)
+
+
 def check_against_engine():
     """The figure may only show what the engine does."""
     import quickstart
@@ -164,7 +207,7 @@ def main() -> int:
     (ROOT / "testes_temporarios").mkdir(exist_ok=True)
     check_against_engine()
     files = {f"{name}-{lang}-{theme}.svg": draw(lang, theme)
-             for name, draw in (("cascade", cascade), ("paths", paths)) for lang in TEXT for theme in THEMES}
+             for name, draw in (("cascade", cascade), ("paths", paths), ("parts", parts)) for lang in TEXT for theme in THEMES}
     OUT.mkdir(parents=True, exist_ok=True)
     if args.check:
         old = [n for n, body in files.items() if not (OUT / n).is_file() or (OUT / n).read_text(encoding="utf-8") != body]

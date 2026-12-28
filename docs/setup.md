@@ -1,5 +1,7 @@
 # Setup
 
+[Em português](setup.pt-BR.md) · [Back to the README](../README.md)
+
 Python 3.11 or 3.12 on Linux, macOS or Windows. On Windows, use `.venv\Scripts\python.exe` where this page says `python`.
 
 ## Install
@@ -74,7 +76,7 @@ curl -X POST http://127.0.0.1:8095/api/v1/sources \
   -d '{"operation_key": "quote-1", "title": "Vendor quote", "source_kind": "document", "content": "GPU cluster: 225,000 USD"}'
 ```
 
-The token is never printed. If you ask for a port and it is busy, the gateway stops with exit code 75 instead of moving to another one. Every route is described in the [gateway README](../apps/http_gateway/README.md) (Portuguese).
+The token is never printed. If you ask for a port and it is busy, the gateway stops with exit code 75 instead of moving to another one. Every route is described in the [gateway page](../apps/http_gateway/README.md).
 
 ## Checking answers from a model
 
