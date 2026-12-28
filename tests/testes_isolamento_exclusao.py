@@ -253,6 +253,48 @@ class DeletionTests(Base):
         self.s.delete('del',x['id'],1);self.assertEqual(self.state_files_with(self.TEXT),[])
 
 
+class InterruptedCorrectionTests(unittest.TestCase):
+    """A nota corrigida foi gravada, mas o processo caiu antes da confirmação."""
+    def setUp(self):
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]));self.addCleanup(sys.path.pop,0)
+        self.tmp=tempfile.TemporaryDirectory(prefix='fixture-',dir=REAL_SYSTEM/'testes_temporarios',ignore_cleanup_errors=True)
+        self.addCleanup(self.tmp.cleanup)
+        access=patch.dict(os.environ,{'CEREBRO_PESSOAL_ACESSO':'permitido'});access.start();self.addCleanup(access.stop)
+
+    def check(self,store,create,correct,suspended):
+        ident=create();self.assertEqual(len(Knowledge(store).catalog()[0]),1)
+        note=Knowledge(store).apply('nota','entity','Custo',{'entity_kind':'concept','content':'Cabe no teto','idea_scope':'teste',
+            'identity_status':'provisional','origin_refs':[{'record_id':ident,'revision':1}]})
+        real=os.fsync;calls=[]
+        def fsync(fd):
+            real(fd);calls.append(fd)
+            if len(calls)==2:raise KeyboardInterrupt      # 1: histórico; 2: a própria nota
+        with patch('nucleo.os.fsync',fsync),self.assertRaises(KeyboardInterrupt):correct(ident)
+        with self.assertRaises(Conflict):Knowledge(store).catalog()
+        self.assertEqual(suspended(correct(ident)),[note['id']])
+        records=Knowledge(store).catalog()[0]
+        self.assertEqual(records[ident]['revision'],2);self.assertEqual(Knowledge(store).stale(records),{note['id']})
+
+    def test_sdk_resumes(self):
+        from apps.agent_memory_sdk import EpistemicMemoryClient
+        m=EpistemicMemoryClient.from_workspace(self.tmp.name,enable_embeddings=False)
+        self.check(m.store,lambda:m.remember_source('Cotação','Custa 100 reais.')['id'],
+            lambda i:m.rectify_source(i,1,'Custa 200 reais.','novo preço',operation_key='corr'),lambda r:r['newly_suspended_ids'])
+
+    def test_gateway_resumes(self):
+        from apps.http_gateway.server import EpistemicGatewayRuntime
+        g=EpistemicGatewayRuntime.from_workspace(self.tmp.name,enable_embeddings=False)
+        self.check(g.store,lambda:g.store.apply('fonte','create',title='Cotação',text='Custa 100 reais.')['id'],
+            lambda i:g.rectify_source({'operation_key':'corr','record_id':i,'expected_revision':1,'content':'Custa 200 reais.','reason':'novo preço'}),
+            lambda r:r['newly_suspended_ids'])
+
+    def test_dossier_resumes(self):
+        from apps.dossie_studio.engine_adapter import DossieWorkspace
+        base=Path(self.tmp.name);d=DossieWorkspace(base/'sistema',base/'cofre')
+        self.check(d.store,lambda:d.store.apply('fonte','create',title='Cotação',text='Custa 100 reais.')['id'],
+            lambda i:d.rectify_source('corr',i,1,'Custa 200 reais.','novo preço'),lambda r:r['newly_suspended_ids'])
+
+
 class AttributionTests(unittest.TestCase):
     def setUp(self):
         person=lambda i,n:{'id':i,'record_type':'entity','revision':1,'title':n,'payload':{'entity_kind':'person','display_name':n,'aliases':[],'identity_status':'identified'}}

@@ -1552,7 +1552,8 @@ class EpistemicMemoryClient:
         op_key = operation_key or make_operation_key(
             "src-rectify", record_id, expected_revision, new_content, reason, source_metadata
         )
-        was_confirmed = self.store.status(op_key).get("status") == "confirmed"
+        # Uma gravação interrompida bloqueia a leitura do cofre até terminar: retomar vem antes de ler.
+        was_confirmed = self.store.status(op_key).get("status") in ("confirmed", "proposed")
         before_stale: set[str] = set()
         if not was_confirmed:
             before_records, _, _ = self.knowledge.catalog()
