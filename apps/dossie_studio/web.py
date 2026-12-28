@@ -79,120 +79,130 @@ STUDIO_HTML = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Epistemic Dossier Studio — Auditoria de Decisões & Premissas</title>
+<title>Dossiê de decisão · Epistemic Memory Core</title>
 <style>
   :root {
-    --bg: #0b1120;
-    --panel: #131c31;
-    --panel-alt: #1b2742;
-    --border: #293856;
-    --text: #f1f5f9;
-    --muted: #94a3b8;
-    --accent: #38bdf8;
-    --accent-hover: #0ea5e9;
-    --ok: #34d399;
-    --warn: #fbbf24;
-    --danger: #f87171;
+    color-scheme: light dark;
+    --paper: #ffffff; --wash: #f4f6f8; --rule: #cfd6dd; --ink: #1f2328; --soft: #59636e;
+    --red: #c62828; --blue: #1f5fbf; --on-blue: #ffffff;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0d1117; --wash: #161b22; --rule: #3d444d; --ink: #e6edf3; --soft: #9198a1;
+      --red: #ff7b72; --blue: #79b8ff; --on-blue: #0d1117;
+    }
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 20px; line-height: 1.5; }
-  .wrap { max-width: 1280px; margin: 0 auto; }
-  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
-  h1 { font-size: 1.4rem; display: flex; align-items: center; gap: 10px; }
-  .sub { font-size: 0.85rem; color: var(--muted); }
-  .pill { font-size: 0.75rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(56,189,248,0.35); background: rgba(56,189,248,0.12); color: var(--accent); }
-  .pill-ok { border-color: rgba(52,211,153,0.4); background: rgba(52,211,153,0.14); color: var(--ok); }
-  .pill-warn { border-color: rgba(251,191,36,0.45); background: rgba(251,191,36,0.15); color: var(--warn); }
-  .pill-danger { border-color: rgba(248,113,113,0.45); background: rgba(248,113,113,0.15); color: var(--danger); }
-  .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 20px; }
-  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
-  .kpi-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
-  .kpi-val { font-size: 1.65rem; font-weight: 700; margin-top: 4px; }
-  .grid-2 { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 16px; margin-bottom: 18px; }
-  @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
-  h2 { font-size: 1.05rem; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+  body { font-family: var(--sans); background: var(--paper); color: var(--ink); line-height: 1.5; padding: 28px 24px 56px; }
+  h1, h2, h3 { font-family: var(--serif); line-height: 1.25; }
+  h1 { font-size: 1.75rem; }
+  h2 { font-size: 1.2rem; }
+  h3 { font-size: 1rem; }
+  code, .mono, pre { font-family: var(--mono); font-size: 0.82rem; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  button { font: inherit; font-size: 0.9rem; font-weight: 600; padding: 7px 13px; border-radius: 3px; cursor: pointer; background: var(--blue); color: var(--on-blue); border: 1px solid var(--blue); }
+  button.sec, button.btn-outline { background: none; color: var(--ink); border-color: var(--rule); }
+  button.sec:hover, button.btn-outline:hover { border-color: var(--ink); }
+  button.warn { background: none; color: var(--red); border-color: var(--red); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  input, select, textarea { width: 100%; font: inherit; font-size: 0.9rem; background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: 3px; padding: 7px 10px; margin-bottom: 9px; }
+  textarea { font-family: var(--mono); font-size: 0.82rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 14px 9px 0; border-bottom: 1px solid var(--rule); }
+  th { color: var(--soft); font-weight: 500; }
+  pre { background: var(--wash); padding: 12px 14px; overflow: auto; max-height: 340px; white-space: pre-wrap; }
+  .wrap { max-width: 1160px; margin: 0 auto; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 22px; }
+  h2 { margin-bottom: 10px; }
+  .sub { font-size: 0.9rem; color: var(--soft); }
+  .pill { font-size: 0.86rem; font-weight: 600; color: var(--soft); }
+  .pill-ok { color: var(--blue); }
+  .pill-warn, .pill-danger { color: var(--red); }
+  .withdrawn strong { text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: 2px; }
+  td strong { font-family: var(--serif); font-size: 1rem; }
+  .facts { display: flex; flex-wrap: wrap; gap: 14px 52px; padding: 14px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin-bottom: 26px; }
+  .facts dt { font-size: 0.88rem; color: var(--soft); }
+  .facts dd { font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
   .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-  button { background: var(--accent); color: #08101f; border: none; border-radius: 8px; padding: 9px 14px; font-weight: 700; font-size: 0.85rem; cursor: pointer; transition: 0.15s; }
-  button:hover { background: var(--accent-hover); }
-  button.sec { background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); }
-  button.sec:hover { border-color: var(--accent); }
-  button.warn { background: #f59e0b; color: #08101f; }
-  input, textarea, select { width: 100%; background: #08101f; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px; font-size: 0.875rem; margin-bottom: 10px; }
-  table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
-  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; }
-  pre { background: #070d19; border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 0.8rem; overflow-x: auto; color: #cbd5e1; white-space: pre-wrap; }
+  .grid-2 { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 40px; margin: 28px 0; }
+  @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+  h2.next { margin-top: 30px; }
+  #event { border-left: 3px solid var(--blue); padding: 2px 0 2px 14px; max-width: 80ch; }
+  #event.bad { border-color: var(--red); }
+  #event details { margin-top: 6px; }
+  #event summary { font-size: 0.86rem; color: var(--soft); cursor: pointer; }
+  button.link { background: none; border: 0; color: inherit; padding: 0; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <div>
-      <h1>🏛️ Epistemic Dossier Studio <span class="pill" id="emb-pill">Verificando motor...</span></h1>
-      <p class="sub">Auditoria determinística de decisões, contratos, atribuição de autoria e invalidação em cascata sobre o Epistemic Memory Core</p>
+      <h1>Dossiê de decisão</h1>
+      <p class="sub">Veja em que cada decisão se apoia e o que cai quando uma premissa muda. <span id="emb-pill">Verificando…</span></p>
     </div>
-    <div class="btn-row" style="margin:0">
-      <button class="sec" onclick="refreshAll()">🔄 Atualizar Dossiê</button>
-    </div>
+    <button class="sec" onclick="refreshAll()">Atualizar</button>
   </header>
 
-  <div class="grid-4">
-    <div class="card"><div class="kpi-label">Registros no Grafo</div><div class="kpi-val" id="kpi-total">--</div><div class="sub" id="kpi-types">Fontes + Derivados</div></div>
-    <div class="card"><div class="kpi-label">Vigentes no Escopo</div><div class="kpi-val" style="color:var(--ok)" id="kpi-active">--</div><div class="sub">Bases íntegras por SHA-256</div></div>
-    <div class="card"><div class="kpi-label">Suspensos (Stale-on-Write)</div><div class="kpi-val" style="color:var(--warn)" id="kpi-stale">--</div><div class="sub">Exigem revalidação explícita</div></div>
-    <div class="card"><div class="kpi-label">Comprovantes Emitidos</div><div class="kpi-val" id="kpi-receipts">--</div><div class="sub" id="kpi-receipts-sub">Verificação sem LLM</div></div>
-  </div>
+  <dl class="facts">
+    <div><dt>Registros</dt><dd id="kpi-total">–</dd></div>
+    <div><dt>Em uso</dt><dd id="kpi-active">–</dd></div>
+    <div><dt>Suspensos</dt><dd style="color:var(--red)" id="kpi-stale">–</dd></div>
+    <div><dt>Comprovantes válidos</dt><dd id="kpi-receipts">–</dd></div>
+  </dl>
 
-  <div class="card" style="margin-bottom:18px">
-    <h2><span>🎬 Cenários Práticos & Simulador de Mudança de Premissa</span><span class="sub" id="active-scenario-label">Selecione um dossiê</span></h2>
+  <section>
+    <h2>Escolha um caso e mude uma premissa</h2>
     <div class="btn-row">
-      <button class="sec" onclick="loadScenario('engenharia_cotacao')">1. Engenharia & Cloud (Cotação GPU)</button>
-      <button class="sec" onclick="loadScenario('juridico_contrato')">2. Jurídico (Contrato MSA & Aditivos)</button>
-      <button class="sec" onclick="loadScenario('pesquisa_decisao')">3. Pesquisa & Avaliação (IFO-2 + Trial)</button>
-      <button class="warn" onclick="simulateMutation()">⚡ Simular Mudança de Premissa no Cenário Atual</button>
-      <button class="sec" onclick="testAttributionFirewall()">🛡️ Testar Bloqueio de Falsa Atribuição</button>
+      <button class="sec" onclick="loadScenario('engenharia_cotacao')">Cotação de GPU</button>
+      <button class="sec" onclick="loadScenario('juridico_contrato')">Contrato e aditivos</button>
+      <button class="sec" onclick="loadScenario('pesquisa_decisao')">Pesquisa com avaliação</button>
+      <button class="warn" onclick="simulateMutation()">Mudar a premissa deste caso</button>
+      <button class="sec" onclick="testAttributionFirewall()">Atribuir uma fala à pessoa errada</button>
     </div>
-    <pre id="event-banner">Carregue um dos 3 cenários acima ou cadastre suas próprias fontes abaixo para inspecionar o grafo epistêmico.</pre>
-  </div>
+    <p class="sub" id="active-scenario-label"></p>
+    <div id="event" hidden>
+      <p id="event-text"></p>
+      <details><summary>Resposta completa</summary><pre id="event-raw"></pre></details>
+    </div>
+  </section>
 
   <div class="grid-2">
-    <div class="card">
-      <h2><span>🕸️ Grafo Epistêmico & Vigência de Registros</span></h2>
-      <div id="nodes-container">Carregando registros...</div>
-    </div>
-    <div class="card">
-      <h2><span>⚖️ Comprovantes Determinísticos (lab-assurance-2)</span></h2>
-      <div id="receipts-container" style="margin-bottom:18px">Nenhum comprovante emitido.</div>
-      <h2><span>🔍 Busca Híbrida (Léxica + Grafo + E5)</span></h2>
+    <section>
+      <h2>Registros</h2>
+      <div id="nodes-container">Carregando…</div>
+    </section>
+    <section>
+      <h2>Buscar</h2>
       <div style="display:flex;gap:8px;margin-bottom:10px">
-        <input id="q-input" placeholder="Buscar termo, cláusula, pessoa ou métrica..." style="margin:0" onkeypress="if(event.key==='Enter') runSearch()">
+        <input id="q-input" aria-label="Buscar" placeholder="Termo, cláusula ou pessoa" style="margin:0" onkeydown="if(event.key==='Enter') runSearch()">
         <button onclick="runSearch()">Buscar</button>
       </div>
-      <div id="search-box" class="sub">Resultados filtram automaticamente inferências suspensas.</div>
-    </div>
-  </div>
+      <div id="search-box" class="sub">O que está suspenso não aparece na busca.</div>
+      <h2 class="next">Comprovantes</h2>
+      <div id="receipts-container"></div>
 
-  <div class="grid-2">
-    <div class="card">
-      <h2><span>📥 Registrar Nova Fonte Primária no Dossiê</span></h2>
-      <input id="src-key" placeholder="Chave de idempotência (ex.: doc-proposta-02)">
-      <input id="src-title" placeholder="Título da fonte ou documento">
-      <select id="src-kind">
-        <option value="document">Documento Técnico / Contrato (document)</option>
-        <option value="conversation">Ata / Conversa Atribuível (conversation)</option>
-        <option value="publication">Publicação / Referência (publication)</option>
+      <h2 class="next">Corrigir uma fonte</h2>
+      <input id="rect-id" aria-label="ID da fonte" placeholder="Clique numa fonte da lista para preencher">
+      <input id="rect-rev" type="number" value="1" aria-label="Revisão atual">
+      <input id="rect-reason" aria-label="Motivo" placeholder="Motivo da correção">
+      <textarea id="rect-content" rows="4" aria-label="Novo conteúdo" placeholder="Novo conteúdo completo"></textarea>
+      <button class="warn" onclick="submitRectification()">Corrigir fonte</button>
+
+      <h2 class="next">Registrar uma fonte</h2>
+      <input id="src-title" aria-label="Título" placeholder="Título">
+      <select id="src-kind" aria-label="Tipo de fonte">
+        <option value="document">Documento ou contrato</option>
+        <option value="conversation">Ata ou conversa</option>
+        <option value="publication">Publicação</option>
       </select>
-      <textarea id="src-content" rows="4" placeholder="Conteúdo textual ou JSON canônico da fonte..."></textarea>
-      <button onclick="submitSource()">Gravar Fonte com SHA-256</button>
-    </div>
-    <div class="card">
-      <h2><span>✏️ Retificar Fonte Existente (Gera Histórico + Cascata)</span></h2>
-      <input id="rect-id" placeholder="UUID da fonte a retificar (clique em um ID na tabela)">
-      <input id="rect-rev" type="number" value="1" placeholder="Revisão atual esperada">
-      <input id="rect-reason" placeholder="Motivo formal da retificação (obrigatório)">
-      <textarea id="rect-content" rows="4" placeholder="Novo conteúdo integral revisado..."></textarea>
-      <button class="warn" onclick="submitRectification()">Aplicar Retificação Auditada</button>
-    </div>
+      <textarea id="src-content" rows="4" aria-label="Conteúdo" placeholder="Conteúdo, em texto ou JSON"></textarea>
+      <input id="src-key" aria-label="Chave" placeholder="Chave para não gravar duas vezes (opcional)">
+      <button onclick="submitSource()">Registrar fonte</button>
+    </section>
   </div>
 </div>
 
@@ -217,6 +227,20 @@ async function api(path, method = "GET", body = null) {
   return await r.json();
 }
 
+function report(text, res, bad = false) {
+  const failed = res.status && !["ok", "confirmed", "created", "updated"].includes(res.status);
+  document.getElementById("event").hidden = false;
+  document.getElementById("event").className = bad || failed ? "bad" : "";
+  document.getElementById("event-text").textContent = failed && !bad ? "Não foi feito: " + (res.reason || res.error || res.status) : text;
+  document.getElementById("event-raw").textContent = JSON.stringify(res, null, 2);
+}
+
+function suspendedText(result) {
+  const titles = ((result || {}).newly_suspended_records || []).map(r => r.title);
+  if (!titles.length) return "A fonte ganhou uma nova revisão. Nada dependia dela.";
+  return `A fonte ganhou uma nova revisão. Saíram de uso ${titles.length}: ${titles.join("; ")}.`;
+}
+
 function selectSourceForRect(id, rev) {
   document.getElementById("rect-id").value = id;
   document.getElementById("rect-rev").value = rev;
@@ -228,24 +252,23 @@ async function refreshAll() {
   document.getElementById("kpi-total").textContent = snap.total_records;
   document.getElementById("kpi-active").textContent = snap.active_records;
   document.getElementById("kpi-stale").textContent = snap.stale_records;
-  document.getElementById("kpi-receipts").textContent = snap.receipts.length;
   const validRec = snap.receipts.filter(r => r.status === "verified").length;
-  document.getElementById("kpi-receipts-sub").textContent = `${validRec}/${snap.receipts.length} íntegros na geração atual`;
-  document.getElementById("emb-pill").textContent = snap.embeddings_active ? "ONNX E5 + Grafo Ativo" : "Léxico + Grafo Ativo";
+  document.getElementById("kpi-receipts").textContent = `${validRec} de ${snap.receipts.length}`;
+  document.getElementById("emb-pill").textContent = snap.embeddings_active ? "Busca por texto, ligações e vetores." : "Busca por texto e ligações.";
 
   if (!snap.nodes.length) {
-    document.getElementById("nodes-container").innerHTML = '<p class="sub">Dossiê vazio. Carregue um cenário acima ou grave uma fonte.</p>';
+    document.getElementById("nodes-container").innerHTML = '<p class="sub">Nada aqui ainda. Escolha um caso acima ou registre uma fonte.</p>';
   } else {
-    let h = '<table><thead><tr><th>Tipo</th><th>Título & Resumo</th><th>Rev</th><th>Status</th></tr></thead><tbody>';
+    let h = '<table><thead><tr><th>Registro</th><th>Revisão</th><th>Situação</th></tr></thead><tbody>';
     for (const n of snap.nodes) {
       const ok = n.validity === "current_within_scope";
       const cls = ok ? "pill-ok" : "pill-warn";
-      const lbl = ok ? "VIGENTE" : "SUSPENSO";
-      const clickAttr = n.record_type === "source" ? `style="cursor:pointer;text-decoration:underline" onclick="selectSourceForRect('${esc(n.id)}', ${Number(n.revision)})"` : "";
-      h += `<tr>
-        <td><span class="pill">${esc(n.record_type)}</span></td>
-        <td><strong ${clickAttr} title="${esc(n.id)}">${esc(n.title)}</strong><div class="sub">${esc(n.summary)}</div></td>
-        <td>v${esc(n.revision)}</td>
+      const lbl = ok ? "em uso" : "suspenso";
+      const name = n.record_type === "source"
+        ? `<button class="link" onclick="selectSourceForRect('${esc(n.id)}', ${Number(n.revision)})">${esc(n.title)}</button>` : esc(n.title);
+      h += `<tr class="${ok ? "" : "withdrawn"}">
+        <td><strong title="${esc(n.id)}">${name}</strong><div class="sub">${esc(n.summary)}</div></td>
+        <td>${esc(n.revision)}</td>
         <td><span class="pill ${cls}">${lbl}</span></td>
       </tr>`;
     }
@@ -254,16 +277,15 @@ async function refreshAll() {
   }
 
   if (!snap.receipts.length) {
-    document.getElementById("receipts-container").innerHTML = '<p class="sub">Nenhum comprovante emitido ainda.</p>';
+    document.getElementById("receipts-container").innerHTML = '<p class="sub">Nenhum ainda.</p>';
   } else {
-    let rh = '<table><thead><tr><th>Comprovante</th><th>Veredito Atual</th><th>Alegações</th></tr></thead><tbody>';
+    let rh = '<table><thead><tr><th>Comprovante</th><th>Situação</th></tr></thead><tbody>';
     for (const rc of snap.receipts) {
       const cls = rc.status === "verified" ? "pill-ok" : (rc.status === "stale" ? "pill-warn" : "pill-danger");
-      const claimsTxt = (rc.claims || []).map(c => `${c.id}: ${c.status}`).join(" · ");
+      const claimsTxt = (rc.claims || []).map(c => c.id).join(", ");
       rh += `<tr>
-        <td><code>${esc(rc.receipt_id.slice(0, 10))}...</code></td>
-        <td><span class="pill ${cls}">${esc(rc.status.toUpperCase())}</span></td>
-        <td class="sub">${esc(claimsTxt || (rc.errors || []).join(", "))}</td>
+        <td><code>${esc(rc.receipt_id.slice(0, 10))}</code><div class="sub">${esc(claimsTxt || (rc.errors || []).join(", "))}</div></td>
+        <td><span class="pill ${cls}">${esc({ verified: "válido", stale: "vencido", rejected: "recusado" }[rc.status] || rc.status)}</span></td>
       </tr>`;
     }
     rh += "</tbody></table>";
@@ -273,21 +295,24 @@ async function refreshAll() {
 
 async function loadScenario(id) {
   currentScenario = id;
-  document.getElementById("active-scenario-label").textContent = "Cenário: " + id;
+  document.getElementById("active-scenario-label").textContent = "Caso carregado: " + ({ engenharia_cotacao: "cotação de GPU", juridico_contrato: "contrato e aditivos", pesquisa_decisao: "pesquisa com avaliação" }[id] || id);
   const res = await api("/api/scenario/load", "POST", { scenario_id: id });
-  document.getElementById("event-banner").textContent = JSON.stringify(res, null, 2);
+  report("Caso carregado. Agora mude a premissa e veja o que sai de uso.", res);
   await refreshAll();
 }
 
 async function simulateMutation() {
   const res = await api("/api/scenario/mutate", "POST", { scenario_id: currentScenario });
-  document.getElementById("event-banner").textContent = JSON.stringify(res, null, 2);
+  report(suspendedText(res.mutation), res);
   await refreshAll();
 }
 
 async function testAttributionFirewall() {
   const res = await api("/api/test-attribution-firewall", "POST", {});
-  document.getElementById("event-banner").textContent = JSON.stringify(res, null, 2);
+  report(res.firewall_triggered
+    ? `Gravação recusada: a frase é de ${res.quote_owner_in_source} e foi atribuída a ${res.attempted_subject}.`
+    : "A atribuição errada passou. Isso é um defeito.", res, true);
+  await refreshAll();
 }
 
 async function runSearch() {
@@ -295,12 +320,12 @@ async function runSearch() {
   if (!q) return;
   const res = await api("/api/search", "POST", { query: q, limit: 8 });
   if (!res.results || !res.results.length) {
-    document.getElementById("search-box").textContent = `Sem resultados vigentes (suspensos filtrados: ${res.excluded_stale ?? 0}).`;
+    document.getElementById("search-box").textContent = `Nada em uso com esse termo. Suspensos fora do resultado: ${res.excluded_stale ?? 0}.`;
     return;
   }
-  let h = `<div class="sub" style="margin-bottom:6px">Modo: ${esc(res.mode)} · Suspensos ocultados: ${esc(res.excluded_stale)}</div><table><tbody>`;
+  let h = `<div class="sub">Suspensos fora do resultado: ${esc(res.excluded_stale)}</div><table><tbody>`;
   for (const r of res.results) {
-    h += `<tr><td><span class="pill">${esc(r.record_type)}</span></td><td><strong>${esc(r.title)}</strong> (v${esc(r.revision)})</td></tr>`;
+    h += `<tr><td><strong>${esc(r.title)}</strong></td><td>revisão ${esc(r.revision)}</td></tr>`;
   }
   h += "</tbody></table>";
   document.getElementById("search-box").innerHTML = h;
@@ -312,7 +337,7 @@ async function submitSource() {
   const kind = document.getElementById("src-kind").value;
   const content = document.getElementById("src-content").value;
   const res = await api("/api/source/create", "POST", { key, title, source_kind: kind, content });
-  document.getElementById("event-banner").textContent = JSON.stringify(res, null, 2);
+  report("Fonte registrada.", res);
   await refreshAll();
 }
 
@@ -323,7 +348,7 @@ async function submitRectification() {
   const content = document.getElementById("rect-content").value;
   const key = "rect-" + Date.now();
   const res = await api("/api/source/rectify", "POST", { key, record_id, expected_revision, reason, content });
-  document.getElementById("event-banner").textContent = JSON.stringify(res, null, 2);
+  report(suspendedText(res), res);
   await refreshAll();
 }
 

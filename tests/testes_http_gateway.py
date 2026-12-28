@@ -1058,7 +1058,7 @@ class HttpGatewayEndToEndTests(unittest.TestCase):
         # 1. Extrair ui_session_token de GET / como qualquer processo local faria
         c_html, _, html = self._request("/", auth=False)
         self.assertEqual(c_html, 200)
-        self.assertIn("Desbloquear Escrita (Token de Operador Bearer)", html)
+        self.assertIn("Liberar escrita (token do operador)", html)
         self.assertIn('id="operator-write-token"', html)
         self.assertNotIn(self.api_token, html)
         m_tok = re.search(r"const\s+GW_UI_TOKEN\s*=\s*\"([a-f0-9]+)\"", html)

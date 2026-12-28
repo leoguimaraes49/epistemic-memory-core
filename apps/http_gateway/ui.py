@@ -12,346 +12,147 @@ GATEWAY_HTML_TEMPLATE = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Epistemic HTTP Gateway — Live Lineage Graph Explorer</title>
+<link rel="icon" href="data:,">
+<title>Mapa da memória · Epistemic Memory Core</title>
 <style>
   :root {
-    --bg: #070d19;
-    --panel: #0f172a;
-    --panel-alt: #162238;
-    --border: #263554;
-    --text: #f1f5f9;
-    --muted: #94a3b8;
-    --accent: #38bdf8;
-    --accent-hover: #0ea5e9;
-    --active: #34d399;
-    --suspended: #f59e0b;
-    --danger: #f87171;
-    --superseded: #94a3b8;
-    --cls-source: #38bdf8;
-    --cls-entity: #818cf8;
-    --cls-eval: #c084fc;
-    --cls-assertion: #34d399;
-    --cls-synthesis: #fbbf24;
+    color-scheme: light dark;
+    --paper: #ffffff; --wash: #f4f6f8; --rule: #cfd6dd; --ink: #1f2328; --soft: #59636e;
+    --red: #c62828; --blue: #1f5fbf; --on-blue: #ffffff;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0d1117; --wash: #161b22; --rule: #3d444d; --ink: #e6edf3; --soft: #9198a1;
+      --red: #ff7b72; --blue: #79b8ff; --on-blue: #0d1117;
+    }
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    line-height: 1.5;
-    padding: 18px 22px;
-  }
-  .wrap { max-width: 1440px; margin: 0 auto; }
-  header {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 14px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--border);
-    margin-bottom: 18px;
-  }
-  h1 { font-size: 1.35rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
-  .sub { font-size: 0.82rem; color: var(--muted); }
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 0.73rem;
-    font-weight: 700;
-    padding: 3px 10px;
-    border-radius: 999px;
-    border: 1px solid rgba(56, 189, 248, 0.35);
-    background: rgba(56, 189, 248, 0.12);
-    color: var(--accent);
-  }
-  .badge-active { border-color: rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.14); color: var(--active); }
-  .badge-suspended { border-color: rgba(245, 158, 11, 0.5); background: rgba(245, 158, 11, 0.16); color: var(--suspended); }
-  .badge-superseded { border-color: rgba(148, 163, 184, 0.4); background: rgba(148, 163, 184, 0.14); color: var(--superseded); }
-  .badge-danger { border-color: rgba(248, 113, 113, 0.5); background: rgba(248, 113, 113, 0.16); color: var(--danger); }
-
-  .kpi-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 12px;
-    margin-bottom: 16px;
-  }
-  .card {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 15px;
-  }
-  .kpi-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
-  .kpi-val { font-size: 1.55rem; font-weight: 700; margin-top: 3px; }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; }
-
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 16px;
-  }
+  body { font-family: var(--sans); background: var(--paper); color: var(--ink); line-height: 1.5; padding: 28px 24px 56px; }
+  h1, h2, h3 { font-family: var(--serif); line-height: 1.25; }
+  h1 { font-size: 1.75rem; }
+  h2 { font-size: 1.2rem; }
+  h3 { font-size: 1rem; }
+  code, .mono, pre { font-family: var(--mono); font-size: 0.82rem; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  button { font: inherit; font-size: 0.9rem; font-weight: 600; padding: 7px 13px; border-radius: 3px; cursor: pointer; background: var(--blue); color: var(--on-blue); border: 1px solid var(--blue); }
+  button.sec, button.btn-outline { background: none; color: var(--ink); border-color: var(--rule); }
+  button.sec:hover, button.btn-outline:hover { border-color: var(--ink); }
+  button.warn { background: none; color: var(--red); border-color: var(--red); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  input, select, textarea { width: 100%; font: inherit; font-size: 0.9rem; background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: 3px; padding: 7px 10px; margin-bottom: 9px; }
+  textarea { font-family: var(--mono); font-size: 0.82rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 14px 9px 0; border-bottom: 1px solid var(--rule); }
+  th { color: var(--soft); font-weight: 500; }
+  pre { background: var(--wash); padding: 12px 14px; overflow: auto; max-height: 340px; white-space: pre-wrap; }
+  .wrap { max-width: 1240px; margin: 0 auto; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 22px; }
+  .sub { font-size: 0.9rem; color: var(--soft); }
   .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  button {
-    background: var(--accent);
-    color: #06101e;
-    border: none;
-    border-radius: 8px;
-    padding: 8px 13px;
-    font-weight: 700;
-    font-size: 0.82rem;
-    cursor: pointer;
-    transition: 0.15s;
-  }
-  button:hover { background: var(--accent-hover); }
-  button.sec { background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); }
-  button.sec:hover { border-color: var(--accent); }
-  button.sec.active-filter { border-color: var(--accent); background: rgba(56, 189, 248, 0.18); color: var(--accent); }
-  button.warn { background: var(--suspended); color: #06101e; }
-  button:disabled { opacity: 0.45; cursor: not-allowed; }
-  .auth-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 8px 12px;
-    margin-bottom: 16px;
-    justify-content: space-between;
-  }
-  .auth-bar input {
-    margin: 0;
-    width: 310px;
-    max-width: 100%;
-  }
-
-  .workspace-grid {
-    display: grid;
-    grid-template-columns: 1.55fr 1fr;
-    gap: 16px;
-    margin-bottom: 18px;
-  }
-  @media (max-width: 1100px) { .workspace-grid { grid-template-columns: 1fr; } }
-
-  .svg-stage {
-    background: #050a14;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    overflow: auto;
-    min-height: 460px;
-    max-height: 640px;
-    position: relative;
-  }
-  svg#lineage-svg { display: block; min-width: 860px; min-height: 450px; }
-  .legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    font-size: 0.76rem;
-    color: var(--muted);
-    margin-top: 10px;
-  }
-  .legend span { display: inline-flex; align-items: center; gap: 5px; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-
-  .inspector-section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
-  .inspector-section h3 { font-size: 0.86rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 8px; }
-  .kv-row { display: flex; justify-content: space-between; gap: 8px; font-size: 0.82rem; margin-bottom: 5px; }
-  .hash-box {
-    background: #050a14;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 6px 9px;
-    word-break: break-all;
-    color: #93c5fd;
-    margin-top: 4px;
-  }
-  .list-item {
-    background: var(--panel-alt);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 8px 10px;
-    margin-bottom: 6px;
-    font-size: 0.81rem;
-    cursor: pointer;
-  }
-  .list-item:hover { border-color: var(--accent); }
-  .diff-view {
-    background: #050a14;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 10px;
-    max-height: 220px;
-    overflow: auto;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.76rem;
-    white-space: pre-wrap;
-  }
-  .diff-add { color: #4ade80; }
-  .diff-del { color: #f87171; }
-  .diff-hdr { color: #38bdf8; font-weight: 700; }
-
-  .console-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-  }
-  @media (max-width: 980px) { .console-grid { grid-template-columns: 1fr; } }
-  input, select, textarea {
-    width: 100%;
-    background: #050a14;
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 8px 11px;
-    font-size: 0.84rem;
-    margin-bottom: 9px;
-  }
-  textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.79rem; }
-  pre.json-out {
-    background: #050a14;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 12px;
-    font-size: 0.78rem;
-    max-height: 340px;
-    overflow: auto;
-    color: #cbd5e1;
-    white-space: pre-wrap;
-  }
+  .badge { font-size: 0.86rem; font-weight: 600; color: var(--soft); }
+  .badge-active { color: var(--blue); }
+  .badge-suspended, .badge-danger { color: var(--red); }
+  .facts { display: flex; flex-wrap: wrap; gap: 14px 44px; padding: 14px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin-bottom: 20px; }
+  .facts dt { font-size: 0.88rem; color: var(--soft); }
+  .facts dd { font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .facts dd.mono { font-size: 1rem; line-height: 2rem; }
+  .facts .sub { font-size: 0.82rem; }
+  .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+  .toolbar input { width: 240px; margin: 0; }
+  button.sec.active-filter { border-color: var(--blue); color: var(--blue); }
+  .workspace-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; margin-bottom: 30px; }
+  @media (max-width: 1000px) { .workspace-grid { grid-template-columns: 1fr; } }
+  .svg-stage { overflow: auto; border-top: 1px solid var(--ink); margin-top: 8px; }
+  svg#lineage-svg { display: block; width: 100%; min-width: 820px; }
+  svg#lineage-svg g[tabindex] { cursor: pointer; }
+  .inspector-section { margin-top: 16px; }
+  .inspector-section h3 { margin-bottom: 6px; }
+  .kv-row { display: flex; justify-content: space-between; gap: 12px; font-size: 0.9rem; padding: 3px 0; }
+  .hash-box { background: var(--wash); padding: 6px 9px; word-break: break-all; margin-top: 4px; }
+  .list-item { border-bottom: 1px solid var(--rule); padding: 7px 0; font-size: 0.9rem; cursor: pointer; }
+  .list-item:hover strong { text-decoration: underline; }
+  .list-item.withdrawn strong { text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: 2px; }
+  .diff-view { background: var(--wash); padding: 10px; max-height: 220px; overflow: auto; font-family: var(--mono); font-size: 0.8rem; white-space: pre-wrap; }
+  .diff-add { color: var(--blue); }
+  .diff-del { color: var(--red); text-decoration: line-through; }
+  .diff-hdr { color: var(--soft); }
+  details { border-top: 1px solid var(--rule); padding: 14px 0; }
+  summary { font-family: var(--serif); font-weight: 700; font-size: 1.1rem; cursor: pointer; }
+  details > :not(summary) { margin-top: 12px; }
+  .auth-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .auth-bar input { width: 310px; max-width: 100%; margin: 0; }
+  .console-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media (max-width: 900px) { .console-grid { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <div>
-      <h1>
-        🕸️ Epistemic HTTP Gateway
-        <span class="badge" id="hdr-mode">REST v1 · Verificando...</span>
-        <span class="badge badge-suspended" id="hdr-auth-scope">🔒 Modo Somente Leitura (read_only)</span>
-      </h1>
-      <p class="sub">Gateway REST JSON Poliglota + Inspetor Visual SVG de Linhagem, Hashes SHA-256 e Raio de Impacto (Stale-on-Write)</p>
+      <h1>Mapa da memória</h1>
+      <p class="sub">Cada registro, de onde ele veio e o que deixa de valer quando a origem muda. <span class="badge" id="hdr-mode">Verificando…</span></p>
     </div>
     <div class="btn-row">
-      <button class="sec" id="btn-seed" disabled title="Desbloqueie a escrita com o Token de Operador Bearer abaixo">🌱 Popular Grafo Demo via REST</button>
-      <button class="warn" id="btn-rectify-demo" disabled title="Desbloqueie a escrita com o Token de Operador Bearer abaixo">⚡ Retificar Fonte Primária (Cascata)</button>
-      <button class="sec" id="btn-refresh">🔄 Sincronizar Grafo</button>
+      <span class="badge" id="hdr-auth-scope">Somente leitura</span>
+      <button class="sec" id="btn-seed" disabled title="Libere a escrita com o token do operador">Carregar exemplo</button>
+      <button class="warn" id="btn-rectify-demo" disabled title="Libere a escrita com o token do operador">Corrigir a fonte</button>
+      <button class="sec" id="btn-refresh">Atualizar</button>
     </div>
   </header>
 
-  <div class="auth-bar">
-    <div class="sub">
-      <strong>Fronteira de Confiança Local:</strong> A página inicia com sessão <code>read_only</code> (inspeção de grafo e linhagem). Para mutações REST, informe o token Bearer do operador em memória JS:
-    </div>
-    <div class="btn-row">
-      <label for="operator-write-token" class="sub" style="font-weight:600">Desbloquear Escrita (Token de Operador Bearer)</label>
-      <input
-        type="password"
-        id="operator-write-token"
-        class="mono"
-        autocomplete="off"
-        spellcheck="false"
-        placeholder="Cole o Bearer Token de operador (read_write)..."
-      >
-      <button id="btn-unlock-write" type="button">🔓 Desbloquear Escrita</button>
-      <button class="sec" id="btn-lock-write" type="button" style="display:none">🔒 Voltar para Leitura</button>
-    </div>
-  </div>
-
-  <div class="kpi-grid">
-    <div class="card">
-      <div class="kpi-label">Geração do Cofre (SHA-256)</div>
-      <div class="kpi-val mono" id="kpi-gen" style="font-size:1.05rem;margin-top:8px">--</div>
-      <div class="sub" id="kpi-issues">Verificando integridade...</div>
-    </div>
-    <div class="card">
-      <div class="kpi-label">Registros Ativos</div>
-      <div class="kpi-val" style="color:var(--active)" id="kpi-active">--</div>
-      <div class="sub" id="kpi-total">Total catalogado: --</div>
-    </div>
-    <div class="card">
-      <div class="kpi-label">Suspensos (Blast Radius)</div>
-      <div class="kpi-val" style="color:var(--suspended)" id="kpi-suspended">--</div>
-      <div class="sub">Derivados com RevRef desatualizado</div>
-    </div>
-    <div class="card">
-      <div class="kpi-label">Revisões Superadas (Histórico)</div>
-      <div class="kpi-val" style="color:var(--superseded)" id="kpi-superseded">--</div>
-      <div class="sub">Preservadas em estado/revisoes</div>
-    </div>
-    <div class="card">
-      <div class="kpi-label">Recibos lab-assurance-2</div>
-      <div class="kpi-val" id="kpi-receipts">--</div>
-      <div class="sub" id="kpi-receipts-detail">Comprovantes determinísticos</div>
-    </div>
-  </div>
+  <dl class="facts">
+    <div><dt>Em uso</dt><dd id="kpi-active">–</dd><span class="sub" id="kpi-total"></span></div>
+    <div><dt>Suspensos</dt><dd style="color:var(--red)" id="kpi-suspended">–</dd><span class="sub">apoiados em revisão antiga</span></div>
+    <div><dt>Revisões antigas</dt><dd id="kpi-superseded">–</dd><span class="sub">guardadas no histórico</span></div>
+    <div><dt>Comprovantes</dt><dd id="kpi-receipts">–</dd><span class="sub" id="kpi-receipts-detail"></span></div>
+    <div><dt>Estado do cofre</dt><dd class="mono" id="kpi-gen">–</dd><span class="sub" id="kpi-issues">Verificando…</span></div>
+  </dl>
 
   <div class="toolbar">
     <div class="btn-row" id="status-filters">
-      <span class="sub">Filtrar Status:</span>
       <button class="sec active-filter" data-filter="all">Todos</button>
-      <button class="sec" data-filter="active">Ativos (active)</button>
-      <button class="sec" data-filter="suspended">Suspensos (suspended)</button>
-      <button class="sec" data-filter="superseded">Superados (superseded)</button>
+      <button class="sec" data-filter="active">Em uso</button>
+      <button class="sec" data-filter="suspended">Suspensos</button>
+      <button class="sec" data-filter="superseded">Revisões antigas</button>
     </div>
-    <div class="btn-row" style="min-width:300px">
-      <input id="quick-search-input" placeholder="Busca híbrida (/api/v1/search)..." style="margin:0;width:240px">
+    <div class="btn-row">
+      <input id="quick-search-input" aria-label="Buscar registros" placeholder="Buscar registros">
       <button id="btn-quick-search">Buscar</button>
-      <button class="sec" id="btn-clear-selection">Limpar Seleção</button>
+      <button class="sec" id="btn-clear-selection">Limpar seleção</button>
     </div>
   </div>
 
   <div class="workspace-grid">
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-        <strong>Mapa Epistemológico SVG & Cadeias RevRef</strong>
-        <span class="sub" id="graph-hint">Clique em qualquer nó para inspecionar linhagem e raio de impacto</span>
-      </div>
+    <section>
+      <p class="sub" id="graph-hint">Escolha um registro para ver o que o sustenta e o que depende dele.</p>
       <div class="svg-stage">
-        <svg id="lineage-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 480"></svg>
+        <svg id="lineage-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300"></svg>
       </div>
-      <div class="legend">
-        <span><i class="dot" style="background:var(--cls-source)"></i> 30_Fontes</span>
-        <span><i class="dot" style="background:var(--cls-entity)"></i> 10_Entidades</span>
-        <span><i class="dot" style="background:var(--cls-eval)"></i> 40_Avaliacoes</span>
-        <span><i class="dot" style="background:var(--cls-assertion)"></i> 20_Afirmacoes</span>
-        <span><i class="dot" style="background:var(--cls-synthesis)"></i> 50_Sinteses</span>
-        <span><i class="dot" style="background:var(--active)"></i> Borda Sólida: Active</span>
-        <span><i class="dot" style="background:var(--suspended)"></i> Tracejado Âmbar: Suspended / Blast Radius</span>
-      </div>
-    </div>
-
-    <div class="card" id="inspector-card">
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <strong>Inspetor de Linhagem & SHA-256</strong>
-        <span class="badge" id="insp-status-badge">Nenhum nó selecionado</span>
-      </div>
-      <div id="inspector-body" style="margin-top:10px">
-        <p class="sub">Selecione uma fonte primária ou registro derivado no grafo SVG ao lado para inspecionar:</p>
-        <ul class="sub" style="margin:8px 0 0 18px">
-          <li>Ancestrais primários em <code>30_Fontes</code> com revisão pinada (<code>RevRef</code>);</li>
-          <li>Dependentes transitivos a jusante (<em>blast radius</em> ativo vs suspenso);</li>
-          <li>Resumo criptográfico <code>SHA-256</code> do arquivo controlado e diff entre revisões.</li>
-        </ul>
-      </div>
-    </div>
+    </section>
+    <section id="inspector-card">
+      <span class="badge" id="insp-status-badge">Nenhum registro escolhido</span>
+      <div id="inspector-body"></div>
+    </section>
   </div>
 
-  <div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-      <strong>🧪 Console Interativo REST JSON (/api/v1/*)</strong>
-      <span class="sub">Autenticado por sessão local Bearer · Teto de payload: 64 KB</span>
+  <details id="auth-details">
+    <summary>Liberar escrita (token do operador)</summary>
+    <p class="sub">A página abre só para leitura. O token fica na memória desta aba e nunca é salvo.</p>
+    <div class="auth-bar">
+      <input type="password" id="operator-write-token" class="mono" aria-label="Token do operador" autocomplete="off" spellcheck="false" placeholder="Token do operador">
+      <button id="btn-unlock-write" type="button">Liberar escrita</button>
+      <button class="sec" id="btn-lock-write" type="button" style="display:none">Voltar para leitura</button>
     </div>
+  </details>
+
+  <details>
+    <summary>Testar a API</summary>
     <div class="console-grid">
       <div>
-        <label class="sub">Preset de Endpoint</label>
-        <select id="rest-preset">
+        <select id="rest-preset" aria-label="Exemplo de requisição">
           <option value="health">GET /api/v1/health</option>
           <option value="graph">GET /api/v1/graph?include_superseded=true</option>
           <option value="lineage">GET /api/v1/lineage/&lt;record_id&gt;</option>
@@ -362,25 +163,22 @@ GATEWAY_HTML_TEMPLATE = """<!DOCTYPE html>
           <option value="search">POST /api/v1/search</option>
         </select>
         <div style="display:grid;grid-template-columns:110px 1fr;gap:8px">
-          <select id="rest-method">
+          <select id="rest-method" aria-label="Método">
             <option value="GET">GET</option>
             <option value="POST">POST</option>
           </select>
-          <input id="rest-path" value="/api/v1/health" class="mono">
+          <input id="rest-path" aria-label="Caminho" value="/api/v1/health" class="mono">
         </div>
-        <input id="rest-token-override" placeholder="Bearer Token opcional (vazio = token bootstrap da UI)" class="mono">
-        <textarea id="rest-body" rows="8" placeholder="Corpo JSON (para POST)..."></textarea>
-        <button id="btn-send-rest">Executar Requisição HTTP</button>
+        <input id="rest-token-override" aria-label="Outro token" placeholder="Outro token (opcional)" class="mono">
+        <textarea id="rest-body" rows="8" aria-label="Corpo JSON" placeholder="Corpo JSON"></textarea>
+        <button id="btn-send-rest">Enviar</button>
       </div>
       <div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-          <span class="sub">Resposta do Gateway</span>
-          <span class="badge" id="rest-status-pill">Pronto</span>
-        </div>
-        <pre class="json-out" id="rest-output">Selecione um endpoint e clique em "Executar Requisição HTTP".</pre>
+        <span class="badge" id="rest-status-pill">Resposta</span>
+        <pre class="json-out" id="rest-output">Escolha um exemplo e envie.</pre>
       </div>
     </div>
-  </div>
+  </details>
 </div>
 
 <script>
@@ -413,19 +211,19 @@ function updateWriteControlsUi() {
   const isRw = currentAuthScope === "read_write" && Boolean(operatorWriteToken);
   if (isRw) {
     scopeBadge.className = "badge badge-active";
-    scopeBadge.textContent = "🔓 Escrita Desbloqueada (read_write)";
+    scopeBadge.textContent = "Escrita liberada";
     seedBtn.disabled = false;
     rectBtn.disabled = false;
-    seedBtn.title = "Popula registros demonstrativos usando o Token de Operador Bearer";
-    rectBtn.title = "Retifica a fonte primária na revisão 1 usando o Token de Operador Bearer";
+    seedBtn.title = "Grava um exemplo com cotação, ata e parecer";
+    rectBtn.title = "Troca a primeira fonte por uma nova revisão";
     lockBtn.style.display = "inline-block";
   } else {
-    scopeBadge.className = "badge badge-suspended";
-    scopeBadge.textContent = "🔒 Modo Somente Leitura (read_only)";
+    scopeBadge.className = "badge";
+    scopeBadge.textContent = "Somente leitura";
     seedBtn.disabled = true;
     rectBtn.disabled = true;
-    seedBtn.title = "Desbloqueie a escrita com o Token de Operador Bearer";
-    rectBtn.title = "Desbloqueie a escrita com o Token de Operador Bearer";
+    seedBtn.title = "Libere a escrita com o token do operador";
+    rectBtn.title = "Libere a escrita com o token do operador";
     lockBtn.style.display = "none";
   }
 }
@@ -460,13 +258,8 @@ async function gwFetch(path, method = "GET", bodyObj = null, explicitToken = nul
   return { httpStatus: res.status, elapsedMs, data };
 }
 
-function classColor(epistemeClass) {
-  if (epistemeClass === "30_Fontes") return "#38bdf8";
-  if (epistemeClass === "10_Entidades") return "#818cf8";
-  if (epistemeClass === "40_Avaliacoes") return "#c084fc";
-  if (epistemeClass === "20_Afirmacoes") return "#34d399";
-  if (epistemeClass === "50_Sinteses") return "#fbbf24";
-  return "#94a3b8";
+function statusLabel(st) {
+  return { active: "em uso", suspended: "suspenso", superseded: "revisão antiga" }[st] || st;
 }
 
 function columnIndex(epistemeClass) {
@@ -491,20 +284,20 @@ async function refreshDashboard() {
   if (hRes.httpStatus === 200 && hRes.data) {
     const h = hRes.data;
     document.getElementById("hdr-mode").textContent =
-      h.embeddings && h.embeddings.available ? "REST v1 · ONNX E5 + Grafo" : "REST v1 · Léxico + Grafo";
-    document.getElementById("kpi-gen").textContent = (h.generation || "--").slice(0, 16) + "...";
+      h.embeddings && h.embeddings.available ? "Busca por texto, ligações e vetores." : "Busca por texto e ligações.";
+    document.getElementById("kpi-gen").textContent = (h.generation || "--").slice(0, 12);
     document.getElementById("kpi-gen").title = h.generation || "";
     document.getElementById("kpi-issues").textContent =
       (h.structural_issues && h.structural_issues.length)
-        ? h.structural_issues.length + " problemas estruturais"
-        : "0 problemas estruturais · íntegro";
+        ? h.structural_issues.length + " problemas"
+        : "íntegro";
     document.getElementById("kpi-active").textContent = h.counts.active_records;
-    document.getElementById("kpi-total").textContent = "Total catalogado: " + h.counts.total_records;
+    document.getElementById("kpi-total").textContent = "de " + h.counts.total_records + " registros";
     document.getElementById("kpi-suspended").textContent = h.counts.suspended_records;
     document.getElementById("kpi-superseded").textContent = h.counts.superseded_revisions;
     document.getElementById("kpi-receipts").textContent = h.counts.receipts_total;
     document.getElementById("kpi-receipts-detail").textContent =
-      h.counts.receipts_verified + " verificados · " + h.counts.receipts_stale + " stale";
+      h.counts.receipts_verified + " válidos, " + h.counts.receipts_stale + " vencidos";
   }
   if (gRes.httpStatus === 200 && gRes.data) {
     graphState = gRes.data;
@@ -530,9 +323,9 @@ function renderSvgGraph() {
     txt.setAttribute("x", "460");
     txt.setAttribute("y", "160");
     txt.setAttribute("text-anchor", "middle");
-    txt.setAttribute("fill", "#94a3b8");
+    txt.setAttribute("fill", "var(--soft)");
     txt.setAttribute("font-size", "14");
-    txt.textContent = "Nenhum registro para exibir neste filtro. Use 'Popular Grafo Demo via REST' ou envie POST /api/v1/sources.";
+    txt.textContent = "Nada aqui ainda. Libere a escrita e carregue o exemplo.";
     svg.appendChild(txt);
     return;
   }
@@ -553,40 +346,38 @@ function renderSvgGraph() {
     m.appendChild(p);
     return m;
   };
-  defs.appendChild(makeMarker("arrow-active", "#475569"));
-  defs.appendChild(makeMarker("arrow-upstream", "#38bdf8"));
-  defs.appendChild(makeMarker("arrow-suspended", "#f59e0b"));
+  defs.appendChild(makeMarker("arrow-active", "var(--soft)"));
+  defs.appendChild(makeMarker("arrow-upstream", "var(--blue)"));
+  defs.appendChild(makeMarker("arrow-suspended", "var(--red)"));
   svg.appendChild(defs);
 
   const cols = [[], [], [], []];
-  const colTitles = ["30_Fontes (Primárias)", "10_Entidades / 40_Aval.", "20_Afirmacoes", "50_Sinteses / Derivados"];
+  const colTitles = ["Fontes", "Pessoas, projetos, avaliações", "Afirmações", "Conclusões"];
   visibleNodes.forEach(n => cols[columnIndex(n.episteme_class)].push(n));
 
   const maxRows = Math.max(1, ...cols.map(c => c.length));
   const width = 960;
-  const height = Math.max(460, 95 + maxRows * 92);
+  const height = 60 + maxRows * 96;
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
 
-  const colX = [30, 270, 510, 745];
-  const nodeW = 195;
-  const nodeH = 66;
+  const colX = [2, 256, 510, 762];
+  const nodeW = 196;
+  const nodeH = 72;
   const pos = new Map();
 
   colTitles.forEach((label, idx) => {
     const hdr = document.createElementNS(SVG_NS, "text");
-    hdr.setAttribute("x", String(colX[idx] + nodeW / 2));
+    hdr.setAttribute("x", String(colX[idx]));
     hdr.setAttribute("y", "28");
-    hdr.setAttribute("text-anchor", "middle");
-    hdr.setAttribute("fill", "#64748b");
-    hdr.setAttribute("font-size", "11");
-    hdr.setAttribute("font-weight", "700");
+    hdr.setAttribute("fill", "var(--soft)");
+    hdr.setAttribute("font-size", "13");
     hdr.textContent = label;
     svg.appendChild(hdr);
   });
 
   cols.forEach((list, cIdx) => {
     list.forEach((n, rIdx) => {
-      pos.set(n.id, { x: colX[cIdx], y: 52 + rIdx * 88, node: n });
+      pos.set(n.id, { x: colX[cIdx], y: 44 + rIdx * 94, node: n });
     });
   });
 
@@ -621,13 +412,13 @@ function renderSvgGraph() {
     path.setAttribute("fill", "none");
 
     const isBroken = e.outdated || e.link_status !== "active";
-    let stroke = isBroken ? "#f59e0b" : "#334155";
+    let stroke = isBroken ? "var(--red)" : "var(--soft)";
     let marker = isBroken ? "url(#arrow-suspended)" : "url(#arrow-active)";
-    let sw = isBroken ? "2.2" : "1.5";
+    let sw = "1.4";
     if (inSelectedChain) {
-      stroke = isBroken ? "#f59e0b" : "#38bdf8";
+      stroke = isBroken ? "var(--red)" : "var(--blue)";
       marker = isBroken ? "url(#arrow-suspended)" : "url(#arrow-upstream)";
-      sw = "2.8";
+      sw = "2.2";
     }
     path.setAttribute("stroke", stroke);
     path.setAttribute("stroke-width", sw);
@@ -641,13 +432,22 @@ function renderSvgGraph() {
   const nodeGroup = document.createElementNS(SVG_NS, "g");
   pos.forEach(({ x, y, node }) => {
     const g = document.createElementNS(SVG_NS, "g");
-    g.style.cursor = "pointer";
+    g.setAttribute("tabindex", "0");
+    g.setAttribute("role", "button");
+    g.setAttribute("aria-label", `${node.title || node.id}, ${statusLabel(node.status)}`);
 
     const isSelected = node.id === selectedNodeId;
     const isUp = upstreamSet.has(node.id);
     const isDown = downstreamMap.has(node.id);
     if (selectedNodeId && !isSelected && !isUp && !isDown) {
       g.setAttribute("opacity", "0.32");
+      const backing = document.createElementNS(SVG_NS, "rect");
+      backing.setAttribute("x", String(x));
+      backing.setAttribute("y", String(y));
+      backing.setAttribute("width", String(nodeW));
+      backing.setAttribute("height", String(nodeH));
+      backing.setAttribute("fill", "var(--paper)");
+      nodeGroup.appendChild(backing);
     }
 
     const rect = document.createElementNS(SVG_NS, "rect");
@@ -655,48 +455,57 @@ function renderSvgGraph() {
     rect.setAttribute("y", String(y));
     rect.setAttribute("width", String(nodeW));
     rect.setAttribute("height", String(nodeH));
-    rect.setAttribute("rx", "9");
-    rect.setAttribute("fill", isSelected ? "#172554" : "#0f172a");
+    rect.setAttribute("fill", isSelected ? "var(--wash)" : "var(--paper)");
 
-    let border = classColor(node.episteme_class);
-    if (node.status === "suspended") border = "#f59e0b";
-    else if (node.status === "superseded") border = "#64748b";
-    rect.setAttribute("stroke", isSelected ? "#f8fafc" : border);
-    rect.setAttribute("stroke-width", isSelected ? "2.8" : (isUp || isDown ? "2.4" : "1.6"));
-    if (node.status === "suspended") rect.setAttribute("stroke-dasharray", "5 3");
+    rect.setAttribute("stroke", isSelected ? "var(--blue)" : "var(--soft)");
+    rect.setAttribute("stroke-width", isSelected ? "2" : "1");
     g.appendChild(rect);
 
     const pill = document.createElementNS(SVG_NS, "text");
     pill.setAttribute("x", String(x + 10));
-    pill.setAttribute("y", String(y + 18));
-    pill.setAttribute("fill", classColor(node.episteme_class));
-    pill.setAttribute("font-size", "10");
-    pill.setAttribute("font-weight", "700");
-    pill.textContent = `${node.record_type} · v${node.revision} · ${node.status.toUpperCase()}`;
+    pill.setAttribute("y", String(y + 21));
+    pill.setAttribute("fill", node.status === "suspended" ? "var(--red)" : "var(--soft)");
+    pill.setAttribute("font-size", "12");
+    pill.textContent = `${statusLabel(node.status)}, revisão ${node.revision}`;
     g.appendChild(pill);
 
     const title = document.createElementNS(SVG_NS, "text");
     title.setAttribute("x", String(x + 10));
-    title.setAttribute("y", String(y + 37));
-    title.setAttribute("fill", "#f1f5f9");
-    title.setAttribute("font-size", "11.5");
-    title.setAttribute("font-weight", "600");
+    title.setAttribute("y", String(y + 42));
+    title.setAttribute("fill", "var(--ink)");
+    title.setAttribute("font-size", "15");
+    title.setAttribute("font-weight", "700");
+    title.setAttribute("font-family", "var(--serif)");
     const rawTitle = String(node.title || node.id);
-    title.textContent = rawTitle.length > 25 ? rawTitle.slice(0, 24) + "…" : rawTitle;
+    title.textContent = rawTitle.length > 23 ? rawTitle.slice(0, 22).trimEnd() + "…" : rawTitle;
     g.appendChild(title);
+    const full = document.createElementNS(SVG_NS, "title");
+    full.textContent = rawTitle;
+    g.appendChild(full);
 
     const shaTxt = document.createElementNS(SVG_NS, "text");
     shaTxt.setAttribute("x", String(x + 10));
-    shaTxt.setAttribute("y", String(y + 54));
-    shaTxt.setAttribute("fill", "#94a3b8");
-    shaTxt.setAttribute("font-size", "9.5");
+    shaTxt.setAttribute("y", String(y + 60));
+    shaTxt.setAttribute("fill", "var(--soft)");
+    shaTxt.setAttribute("font-size", "10.5");
     shaTxt.setAttribute("font-family", "monospace");
-    shaTxt.textContent = `sha256:${String(node.sha256 || "").slice(0, 14)}…`;
+    shaTxt.textContent = String(node.sha256 || "").slice(0, 16);
     g.appendChild(shaTxt);
+    if (node.status === "suspended") {
+      const strike = document.createElementNS(SVG_NS, "path");
+      const a = x + 10, b = y + nodeH - 8, c = x + nodeW - 10, d = y + 26, t = (c - a) / 3;
+      strike.setAttribute("d", `M${a} ${b}C${a + t} ${b - 22} ${c - t} ${d + 22} ${c} ${d}`);
+      strike.setAttribute("fill", "none");
+      strike.setAttribute("stroke", "var(--red)");
+      strike.setAttribute("stroke-width", "2.6");
+      strike.setAttribute("stroke-linecap", "round");
+      g.appendChild(strike);
+    }
 
-    g.addEventListener("click", () => {
-      const targetId = node.record_id || node.id;
-      selectNode(targetId, true);
+    const open = () => selectNode(node.record_id || node.id, true);
+    g.addEventListener("click", open);
+    g.addEventListener("keydown", ev => {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); }
     });
     nodeGroup.appendChild(g);
   });
@@ -719,18 +528,17 @@ function renderInspector(lin) {
   const rec = lin.record;
   const badge = document.getElementById("insp-status-badge");
   badge.className = statusBadgeClass(rec.status);
-  badge.textContent = `${rec.episteme_class} · ${rec.status.toUpperCase()} (v${rec.revision})`;
+  badge.textContent = `${statusLabel(rec.status)}, revisão ${rec.revision}`;
 
   const container = document.getElementById("inspector-body");
   container.innerHTML = "";
 
   const meta = document.createElement("div");
   meta.innerHTML = `
-    <div style="font-weight:700;font-size:0.98rem;margin-bottom:4px">${escapeHtml(rec.title)}</div>
-    <div class="sub mono" style="margin-bottom:6px">ID: ${escapeHtml(rec.id)}</div>
-    <div class="kv-row"><span class="sub">Classe / Pasta:</span><span>${escapeHtml(rec.folder)}</span></div>
-    <div class="kv-row"><span class="sub">Impacto Downstream:</span><span>${escapeHtml(lin.impact.total_downstream_dependents)} dependente(s) (${escapeHtml(lin.impact.suspended_dependents_count)} suspenso(s))</span></div>
-    <div class="sub" style="margin-top:6px">SHA-256 do Arquivo Controlado:</div>
+    <h2 style="margin:4px 0 8px">${escapeHtml(rec.title)}</h2>
+    <div class="kv-row"><span class="sub">Pasta</span><span>${escapeHtml(rec.folder)}</span></div>
+    <div class="kv-row"><span class="sub">Dependem dele</span><span>${escapeHtml(lin.impact.total_downstream_dependents)} (${escapeHtml(lin.impact.suspended_dependents_count)} fora de uso)</span></div>
+    <div class="sub" style="margin-top:6px">Hash do arquivo (SHA-256)</div>
     <div class="hash-box mono">${escapeHtml(rec.sha256)}</div>
   `;
   container.appendChild(meta);
@@ -738,18 +546,18 @@ function renderInspector(lin) {
   const upSec = document.createElement("div");
   upSec.className = "inspector-section";
   const upSources = lin.upstream.primary_sources || [];
-  upSec.innerHTML = `<h3>Fontes Primárias Ancestrais (${upSources.length})</h3>`;
+  upSec.innerHTML = `<h3>De onde veio</h3>`;
   if (!upSources.length) {
     const p = document.createElement("p");
     p.className = "sub";
-    p.textContent = rec.record_type === "source" ? "Este registro já é uma Fonte Primária em 30_Fontes." : "Nenhuma fonte primária ancestral.";
+    p.textContent = rec.record_type === "source" ? "É uma fonte: não depende de outro registro." : "Nenhuma fonte ligada a ele.";
     upSec.appendChild(p);
   } else {
     upSources.forEach(src => {
       const item = document.createElement("div");
       item.className = "list-item";
-      const mismatch = src.outdated ? ` · PINADO v${src.pinned_revision} != ATUAL v${src.current_revision}` : ` · RevRef v${src.pinned_revision} OK`;
-      item.innerHTML = `<strong>${escapeHtml(src.title)}</strong> <span class="${statusBadgeClass(src.outdated ? 'suspended' : 'active')}">${escapeHtml(mismatch)}</span>`;
+      const mismatch = src.outdated ? `cita a revisão ${src.pinned_revision}, a atual é a ${src.current_revision}` : `revisão ${src.pinned_revision}, atual`;
+      item.innerHTML = `<strong>${escapeHtml(src.title)}</strong> <span class="${statusBadgeClass(src.outdated ? "suspended" : "active")}">${escapeHtml(mismatch)}</span>`;
       item.addEventListener("click", () => selectNode(src.record_id, true));
       upSec.appendChild(item);
     });
@@ -759,22 +567,19 @@ function renderInspector(lin) {
   const downSec = document.createElement("div");
   downSec.className = "inspector-section";
   const deps = lin.downstream.dependents || [];
-  downSec.innerHTML = `<h3>Raio de Impacto / Dependentes Transitivos (${deps.length})</h3>`;
+  downSec.innerHTML = `<h3>O que depende dele</h3>`;
   if (!deps.length) {
     const p = document.createElement("p");
     p.className = "sub";
-    p.textContent = "Nenhum registro derivado depende deste nó.";
+    p.textContent = "Nenhum registro.";
     downSec.appendChild(p);
   } else {
     deps.forEach(dep => {
       const item = document.createElement("div");
-      item.className = "list-item";
+      item.className = "list-item" + (dep.status === "suspended" ? " withdrawn" : "");
       item.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <strong>[Salto ${escapeHtml(dep.hop_distance)}] ${escapeHtml(dep.title)}</strong>
-          <span class="${statusBadgeClass(dep.status)}">${escapeHtml(dep.status)}</span>
-        </div>
-        <div class="sub">${escapeHtml(dep.record_type)} · v${escapeHtml(dep.revision)}</div>
+        <strong>${escapeHtml(dep.title)}</strong>
+        <div class="${statusBadgeClass(dep.status)}">${escapeHtml(statusLabel(dep.status))}${dep.hop_distance > 1 ? `, a ${escapeHtml(dep.hop_distance)} passos` : ""}</div>
       `;
       item.addEventListener("click", () => selectNode(dep.id, true));
       downSec.appendChild(item);
@@ -785,7 +590,7 @@ function renderInspector(lin) {
   if (rec.revision_diff && rec.revision_diff.length) {
     const diffSec = document.createElement("div");
     diffSec.className = "inspector-section";
-    diffSec.innerHTML = `<h3>Diff Auditado de Revisão (v${escapeHtml(rec.revision - 1)} → v${escapeHtml(rec.revision)})</h3>`;
+    diffSec.innerHTML = `<h3>O que mudou na revisão ${escapeHtml(rec.revision)}</h3>`;
     const pre = document.createElement("div");
     pre.className = "diff-view";
     rec.revision_diff.forEach(line => {
@@ -976,9 +781,9 @@ async function seedDemoViaRest() {
 }
 
 async function rectifyDemoSource() {
-  const src = graphState.nodes.find(n => n.record_type === "source" && !n.is_historical_snapshot && n.revision === 1);
+  const src = graphState.nodes.find(n => n.record_type === "source" && !n.is_historical_snapshot && n.revision === 1 && n.title.startsWith("Cotação"));
   if (!src) {
-    document.getElementById("rest-output").textContent = "Popule o grafo demo primeiro ou selecione uma fonte na revisão 1.";
+    document.getElementById("rest-output").textContent = "Carregue o exemplo primeiro.";
     return;
   }
   const res = await gwFetch("/api/v1/sources/rectify", "POST", {
@@ -997,7 +802,7 @@ async function rectifyDemoSource() {
       }
     }, null, 2)
   });
-  document.getElementById("rest-status-pill").textContent = "HTTP " + res.httpStatus + " · " + res.elapsedMs + "ms";
+  document.getElementById("rest-status-pill").textContent = "HTTP " + res.httpStatus + ", " + res.elapsedMs + " ms";
   document.getElementById("rest-output").textContent = JSON.stringify(res.data, null, 2);
   selectedNodeId = src.id;
   await refreshDashboard();
@@ -1010,7 +815,7 @@ async function unlockWriteMode() {
   if (!candidate) {
     pill.className = "badge badge-danger";
     pill.textContent = "Token vazio";
-    document.getElementById("rest-output").textContent = "Informe o Token de Operador Bearer para desbloquear operações de escrita.";
+    document.getElementById("rest-output").textContent = "Informe o token do operador.";
     return;
   }
   const check = await gwFetch("/api/v1/health", "GET", null, candidate);
@@ -1020,7 +825,7 @@ async function unlockWriteMode() {
     input.value = "";
     updateWriteControlsUi();
     pill.className = "badge badge-active";
-    pill.textContent = "Escrita Desbloqueada (read_write)";
+    pill.textContent = "Escrita liberada";
     document.getElementById("rest-output").textContent = JSON.stringify(
       { status: "ok", auth_scope: "read_write", note: "Token mantido apenas em memória JS desta aba." },
       null,
@@ -1032,7 +837,7 @@ async function unlockWriteMode() {
     currentAuthScope = "read_only";
     updateWriteControlsUi();
     pill.className = "badge badge-danger";
-    pill.textContent = "Credencial rejeitada (HTTP " + check.httpStatus + ")";
+    pill.textContent = "Token recusado (HTTP " + check.httpStatus + ")";
     document.getElementById("rest-output").textContent = JSON.stringify(check.data, null, 2);
   }
 }
@@ -1043,8 +848,8 @@ function lockWriteMode() {
   document.getElementById("operator-write-token").value = "";
   updateWriteControlsUi();
   const pill = document.getElementById("rest-status-pill");
-  pill.className = "badge badge-suspended";
-  pill.textContent = "Modo Leitura (read_only)";
+  pill.className = "badge";
+  pill.textContent = "Somente leitura";
 }
 
 document.getElementById("btn-unlock-write").addEventListener("click", unlockWriteMode);
@@ -1063,7 +868,8 @@ document.getElementById("btn-clear-selection").addEventListener("click", () => {
   selectedNodeId = null;
   selectedLineage = null;
   document.getElementById("insp-status-badge").className = "badge";
-  document.getElementById("insp-status-badge").textContent = "Nenhum nó selecionado";
+  document.getElementById("insp-status-badge").textContent = "Nenhum registro escolhido";
+  document.getElementById("inspector-body").innerHTML = "";
   renderSvgGraph();
 });
 
@@ -1080,7 +886,7 @@ document.getElementById("btn-quick-search").addEventListener("click", async () =
   const q = document.getElementById("quick-search-input").value.trim();
   if (!q) return;
   const res = await gwFetch("/api/v1/search", "POST", { query: q, limit: 10, depth: 1 });
-  document.getElementById("rest-status-pill").textContent = "HTTP " + res.httpStatus + " · " + res.elapsedMs + "ms";
+  document.getElementById("rest-status-pill").textContent = "HTTP " + res.httpStatus + ", " + res.elapsedMs + " ms";
   document.getElementById("rest-output").textContent = JSON.stringify(res.data, null, 2);
   if (res.data && res.data.results && res.data.results.length) {
     await selectNode(res.data.results[0].id, true);
@@ -1095,7 +901,7 @@ document.getElementById("btn-send-rest").addEventListener("click", async () => {
   const res = await gwFetch(path, method, method === "GET" ? null : rawBody);
   const pill = document.getElementById("rest-status-pill");
   pill.className = res.httpStatus < 400 ? "badge badge-active" : "badge badge-danger";
-  pill.textContent = `HTTP ${res.httpStatus} · ${res.elapsedMs}ms`;
+  pill.textContent = `HTTP ${res.httpStatus}, ${res.elapsedMs} ms`;
   document.getElementById("rest-output").textContent = JSON.stringify(res.data, null, 2);
   if (method === "POST" && res.httpStatus < 300) {
     await refreshDashboard();

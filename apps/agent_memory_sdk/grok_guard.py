@@ -10,7 +10,7 @@ Provides zero-extra-dependency epistemic enforcement over ``EpistemicMemoryClien
 - Automatic mid-session premise-drift & stale-receipt detection: blocks stale or hallucinated
   completions and triggers a lineage-grounded retry with explicit unified diff context
   (``old_revision -> new_revision``) and blast-radius suspension trace;
-- Self-contained, zero-dependency Epistemic Audit Report in JSON, Markdown, and dark-mode HTML;
+- Self-contained, zero-dependency Epistemic Audit Report in JSON, Markdown, and HTML;
 - Deterministic zero-API-key offline simulation mode alongside live xAI Grok / OpenAI transport.
 """
 from __future__ import annotations
@@ -298,7 +298,7 @@ def _extract_json_envelope(text: str) -> dict[str, Any] | None:
 
 @dataclass(frozen=True)
 class EpistemicAuditReport:
-    """Self-contained, tamper-evident epistemic audit report (JSON + Markdown + dark-mode HTML)."""
+    """Self-contained, tamper-evident epistemic audit report (JSON + Markdown + HTML)."""
 
     report_format: str
     session_id: str
@@ -461,16 +461,16 @@ class EpistemicAuditReport:
         return "\n".join(lines).strip() + "\n"
 
     def to_html(self) -> str:
-        """Renders a self-contained, zero-external-dependency dark-mode HTML5 audit report."""
+        """Renders a self-contained HTML audit report that follows the reader's light or dark theme."""
         esc = html_lib.escape
         s = self.summary
 
         if self.status in ("verified", "verified_after_retry") and self.released:
             badge_cls = "badge-ok"
-            badge_label = "VERIFIED AFTER RETRY" if self.status == "verified_after_retry" else "VERIFIED"
+            badge_label = "Verified after a retry" if self.status == "verified_after_retry" else "Verified"
         else:
             badge_cls = "badge-err"
-            badge_label = "BLOCKED"
+            badge_label = "Blocked: no answer was released"
 
         def _render_diff(diff_lines: Sequence[str]) -> str:
             if not diff_lines:
@@ -490,7 +490,7 @@ class EpistemicAuditReport:
 
         blocked_html_parts: list[str] = []
         if not self.blocked_attempts:
-            blocked_html_parts.append("<p class='muted'>No blocked attempts recorded in this session.</p>")
+            blocked_html_parts.append("<p class='muted'>None in this session.</p>")
         else:
             for item in self.blocked_attempts:
                 reasons_badges = "".join(
@@ -524,8 +524,7 @@ class EpistemicAuditReport:
                     )
                 blocked_html_parts.append(
                     "<div class='card card-blocked'>"
-                    f"<div class='card-head'><span>Attempt #{esc(str(item.get('attempt')), quote=True)} "
-                    f"&mdash; Intercepted Before Release</span>"
+                    f"<div class='card-head'><span>Attempt {esc(str(item.get('attempt')), quote=True)}</span>"
                     f"<span class='pill pill-err'>{esc(str(item.get('action_taken', 'blocked')), quote=True)}</span></div>"
                     f"<div class='pill-row'>{reasons_badges}{err_badges}</div>"
                     f"<blockquote class='blocked-quote'>{esc(str(item.get('blocked_answer_preview') or ''), quote=True)}</blockquote>"
@@ -552,7 +551,7 @@ class EpistemicAuditReport:
                 "</tr>"
             )
         if not receipts_rows:
-            receipts_rows.append("<tr><td colspan='5' class='muted'>No receipts recorded.</td></tr>")
+            receipts_rows.append("<tr><td colspan='5' class='muted'>None.</td></tr>")
 
         blast_rows: list[str] = []
         for node in self.blast_radius.get("suspended_downstream", []):
@@ -574,7 +573,7 @@ class EpistemicAuditReport:
                 "</tr>"
             )
         if not blast_rows:
-            blast_rows.append("<tr><td colspan='4' class='muted'>No downstream records tracked.</td></tr>")
+            blast_rows.append("<tr><td colspan='4' class='muted'>No records.</td></tr>")
 
         timeline_rows: list[str] = []
         for idx, ev in enumerate(self.timeline, start=1):
@@ -597,8 +596,8 @@ class EpistemicAuditReport:
                 detail_text = detail_text[:257] + "..."
             timeline_rows.append(
                 "<tr>"
-                f"<td class='mono muted'>{idx}</td>"
-                f"<td class='mono tiny muted'>{esc(str(ev.get('timestamp', '')), quote=True)}</td>"
+                f"<td class='muted'>{idx}</td>"
+                f"<td class='tiny muted'>{esc(str(ev.get('timestamp', '')), quote=True)}</td>"
                 f"<td><span class='pill {pill_cls}'>{esc(ev_kind, quote=True)}</span></td>"
                 f"<td class='mono tiny'>{esc(detail_text, quote=True)}</td>"
                 "</tr>"
@@ -607,7 +606,7 @@ class EpistemicAuditReport:
         final_answer_html = (
             esc(self.final_answer, quote=True).replace("\n", "<br/>")
             if self.final_answer is not None
-            else "<span class='muted'>No verified answer released (strict guardrail blocked output).</span>"
+            else "<span class='muted'>No answer was released.</span>"
         )
 
         return f"""<!DOCTYPE html>
@@ -615,137 +614,109 @@ class EpistemicAuditReport:
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>Epistemic Audit Report &mdash; {esc(self.model, quote=True)}</title>
+<title>Audit report, {esc(self.model, quote=True)}</title>
 <style>
   :root {{
-    --bg: #090d16; --surface: #111827; --surface2: #161f33; --border: #243046;
-    --text: #e5e7eb; --muted: #94a3b8; --ok: #22c55e; --err: #ef4444;
-    --warn: #f59e0b; --info: #38bdf8;
+    color-scheme: light dark;
+    --paper: #ffffff; --wash: #f4f6f8; --rule: #cfd6dd; --ink: #1f2328; --soft: #59636e;
+    --red: #c62828; --blue: #1f5fbf; --on-blue: #ffffff;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }}
-  * {{ box-sizing: border-box; }}
-  body {{
-    margin: 0; padding: 28px; background: var(--bg); color: var(--text);
-    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    line-height: 1.5;
+  @media (prefers-color-scheme: dark) {{
+    :root {{
+      --paper: #0d1117; --wash: #161b22; --rule: #3d444d; --ink: #e6edf3; --soft: #9198a1;
+      --red: #ff7b72; --blue: #79b8ff; --on-blue: #0d1117;
+    }}
   }}
-  .wrap {{ max-width: 1120px; margin: 0 auto; }}
-  .hero {{
-    background: linear-gradient(135deg, #111827 0%, #172554 100%);
-    border: 1px solid var(--border); border-radius: 14px; padding: 22px 26px; margin-bottom: 20px;
-  }}
-  .hero-top {{ display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }}
-  h1 {{ margin: 0; font-size: 1.45rem; letter-spacing: -0.01em; }}
-  h2 {{ margin: 26px 0 12px; font-size: 1.05rem; color: #f8fafc; text-transform: uppercase; letter-spacing: 0.06em; }}
-  .meta {{ margin-top: 10px; font-size: 0.84rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 14px; }}
-  .badge {{ padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 0.78rem; letter-spacing: 0.06em; }}
-  .badge-ok {{ background: rgba(34,197,94,0.16); color: #86efac; border: 1px solid rgba(34,197,94,0.45); }}
-  .badge-err {{ background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.45); }}
-  .kpi-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 20px; }}
-  .kpi {{ background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }}
-  .kpi-val {{ font-size: 1.55rem; font-weight: 700; color: #f8fafc; }}
-  .kpi-lbl {{ font-size: 0.78rem; color: var(--muted); margin-top: 2px; }}
-  .card {{ background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; margin-bottom: 14px; }}
-  .card-verified {{ border-left: 4px solid var(--ok); }}
-  .card-blocked {{ border-left: 4px solid var(--err); background: #16111b; }}
-  .card-head {{ display: flex; justify-content: space-between; align-items: center; gap: 12px; font-weight: 600; margin-bottom: 10px; }}
-  .pill-row {{ display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }}
-  .pill {{ display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.74rem; font-weight: 600; }}
-  .pill-ok {{ background: rgba(34,197,94,0.16); color: #86efac; border: 1px solid rgba(34,197,94,0.35); }}
-  .pill-err {{ background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.35); }}
-  .pill-warn {{ background: rgba(245,158,11,0.16); color: #fcd34d; border: 1px solid rgba(245,158,11,0.35); }}
-  .pill-info {{ background: rgba(56,189,248,0.14); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); }}
-  .blocked-quote {{
-    margin: 10px 0; padding: 10px 14px; background: rgba(239,68,68,0.08);
-    border-left: 3px solid var(--err); border-radius: 6px; color: #fecaca; font-size: 0.9rem;
-  }}
-  .drift-block {{ margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }}
-  .drift-head {{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }}
-  .diff-box {{
-    margin: 8px 0 0; padding: 12px; background: #070b12; border: 1px solid var(--border);
-    border-radius: 8px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.8rem; line-height: 1.45;
-  }}
-  .diff-add {{ color: #86efac; }}
-  .diff-del {{ color: #fca5a5; }}
-  .diff-meta {{ color: #7dd3fc; }}
-  .diff-ctx {{ color: #94a3b8; }}
-  table {{ width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }}
-  th, td {{ text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }}
-  th {{ background: var(--surface2); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }}
-  tr:last-child td {{ border-bottom: none; }}
-  .mono {{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }}
-  .small {{ font-size: 0.84rem; }}
-  .tiny {{ font-size: 0.74rem; }}
-  .muted {{ color: var(--muted); }}
-  .warn-text {{ color: #fcd34d; }}
-  .footer {{ margin-top: 26px; font-size: 0.78rem; color: var(--muted); text-align: center; }}
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{ font-family: var(--sans); background: var(--paper); color: var(--ink); line-height: 1.5; padding: 28px 24px 56px; }}
+  h1, h2, h3 {{ font-family: var(--serif); line-height: 1.25; }}
+  h1 {{ font-size: 1.75rem; }}
+  h2 {{ font-size: 1.2rem; }}
+  h3 {{ font-size: 1rem; }}
+  code, .mono, pre {{ font-family: var(--mono); font-size: 0.82rem; }}
+  :focus-visible {{ outline: 2px solid var(--blue); outline-offset: 2px; }}
+  .wrap {{ max-width: 980px; margin: 0 auto; }}
+  h2 {{ margin: 34px 0 10px; }}
+  .meta {{ margin-top: 6px; font-size: 0.88rem; color: var(--soft); }}
+  .badge {{ font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-top: 12px; }}
+  .badge-ok {{ color: var(--blue); }}
+  .badge-err {{ color: var(--red); }}
+  .facts {{ display: flex; flex-wrap: wrap; gap: 12px 40px; padding: 14px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin-top: 18px; }}
+  .facts dt {{ font-size: 0.86rem; color: var(--soft); }}
+  .facts dd {{ font-size: 1.3rem; font-weight: 600; font-variant-numeric: tabular-nums; }}
+  .answer {{ font-family: var(--serif); font-size: 1.1rem; max-width: 70ch; margin: 8px 0 12px; }}
+  .card {{ border-top: 1px solid var(--rule); padding: 14px 0; }}
+  .card-head {{ display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-weight: 600; }}
+  .pill-row {{ display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0; }}
+  .pill {{ font-size: 0.86rem; font-weight: 600; }}
+  .pill-ok {{ color: var(--blue); }}
+  .pill-err, .pill-warn, .warn-text {{ color: var(--red); }}
+  .pill-info {{ color: var(--soft); }}
+  .blocked-quote {{ font-family: var(--serif); margin: 10px 0; max-width: 70ch; text-decoration: line-through; text-decoration-color: var(--red); }}
+  .drift-block {{ margin-top: 12px; }}
+  .drift-head {{ display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 4px; }}
+  .diff-box {{ margin: 8px 0 0; padding: 12px; background: var(--wash); overflow-x: auto; }}
+  .diff-add {{ color: var(--blue); }}
+  .diff-del {{ color: var(--red); }}
+  .diff-meta, .diff-ctx {{ color: var(--soft); }}
+  .table {{ overflow-x: auto; }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 0.92rem; }}
+  th, td {{ text-align: left; vertical-align: top; padding: 8px 14px 8px 0; border-bottom: 1px solid var(--rule); }}
+  th {{ color: var(--soft); font-weight: 500; }}
+  .mono {{ overflow-wrap: anywhere; }}
+  .small {{ font-size: 0.86rem; }}
+  .tiny {{ font-size: 0.78rem; }}
+  .muted {{ color: var(--soft); }}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="hero">
-    <div class="hero-top">
-      <div>
-        <h1>Epistemic Memory Core &mdash; Guardrail Audit Report</h1>
-        <div class="meta">
-          <span><strong>Model:</strong> <span class="mono">{esc(self.model, quote=True)}</span></span>
-          <span><strong>Mode:</strong> <span class="mono">{esc(self.mode, quote=True)}</span></span>
-          <span><strong>Endpoint:</strong> <span class="mono">{esc(self.provider_endpoint, quote=True)}</span></span>
-          <span><strong>Generated:</strong> <span class="mono">{esc(self.generated_at, quote=True)}</span></span>
-        </div>
-      </div>
-      <div class="badge {badge_cls}">{badge_label}</div>
-    </div>
-    <div class="meta">
-      <span><strong>Session:</strong> <span class="mono">{esc(self.session_id, quote=True)}</span></span>
-      <span><strong>Report SHA-256:</strong> <span class="mono">{esc(self.report_sha256, quote=True)}</span></span>
-    </div>
+  <h1>Audit report</h1>
+  <div class="badge {badge_cls}">{badge_label}</div>
+  <p class="meta">Model <span class="mono">{esc(self.model, quote=True)}</span>, {esc(self.mode, quote=True)} mode, endpoint <span class="mono">{esc(self.provider_endpoint, quote=True)}</span>, generated {esc(self.generated_at, quote=True)}</p>
+  <p class="meta">Session <span class="mono">{esc(self.session_id, quote=True)}</span><br/>Report SHA-256 <span class="mono">{esc(self.report_sha256, quote=True)}</span></p>
+
+  <dl class="facts">
+    <div><dt>Answers blocked</dt><dd>{esc(str(s.get('blocked_attempts_count', 0)), quote=True)}</dd></div>
+    <div><dt>Changed sources caught</dt><dd>{esc(str(s.get('stale_drifts_intercepted', 0)), quote=True)}</dd></div>
+    <div><dt>Wrong attributions</dt><dd>{esc(str(s.get('attribution_blocks', 0)), quote=True)}</dd></div>
+    <div><dt>Claims verified</dt><dd>{esc(str(s.get('verified_claims_count', 0)), quote=True)}</dd></div>
+    <div><dt>Extra model calls</dt><dd>{esc(str(s.get('extra_llm_verification_calls', 0)), quote=True)}</dd></div>
+    <div><dt>Time spent checking</dt><dd>{esc(str(s.get('elapsed_ms', 0.0)), quote=True)} ms</dd></div>
+  </dl>
+
+  <h2>Answer released</h2>
+  <p class="small muted">Prompt: {esc(self.prompt, quote=True)}</p>
+  <div class="answer">{final_answer_html}</div>
+  <div class="mono tiny muted">
+    receipt {esc(str(self.final_receipt_id or 'none'), quote=True)}<br/>
+    receipt sha256 {esc(str(self.final_receipt_sha256 or 'none'), quote=True)}<br/>
+    manifest {esc(str(self.final_manifest_anchor or 'none'), quote=True)}
   </div>
 
-  <div class="kpi-grid">
-    <div class="kpi"><div class="kpi-val">{esc(str(s.get('blocked_attempts_count', 0)), quote=True)}</div><div class="kpi-lbl">Blocked Attempts</div></div>
-    <div class="kpi"><div class="kpi-val">{esc(str(s.get('stale_drifts_intercepted', 0)), quote=True)}</div><div class="kpi-lbl">Premise Drifts Caught</div></div>
-    <div class="kpi"><div class="kpi-val">{esc(str(s.get('attribution_blocks', 0)), quote=True)}</div><div class="kpi-lbl">Attribution Firewall Blocks</div></div>
-    <div class="kpi"><div class="kpi-val">{esc(str(s.get('verified_claims_count', 0)), quote=True)}</div><div class="kpi-lbl">Verified Claims (lab-assurance-2)</div></div>
-    <div class="kpi"><div class="kpi-val">{esc(str(s.get('extra_llm_verification_calls', 0)), quote=True)}</div><div class="kpi-lbl">Extra LLM Verification Calls</div></div>
-    <div class="kpi"><div class="kpi-val">{esc(str(s.get('elapsed_ms', 0.0)), quote=True)} ms</div><div class="kpi-lbl">Total Guardrail Latency</div></div>
-  </div>
-
-  <h2>Final Released Answer</h2>
-  <div class="card card-verified">
-    <div class="small muted" style="margin-bottom:8px;"><strong>Prompt:</strong> {esc(self.prompt, quote=True)}</div>
-    <div style="font-size:0.98rem; margin-bottom:12px;">{final_answer_html}</div>
-    <div class="mono tiny muted">
-      final_receipt_id: {esc(str(self.final_receipt_id or 'none'), quote=True)}<br/>
-      manifest_anchor: {esc(str(self.final_manifest_anchor or 'none'), quote=True)}<br/>
-      receipt_sha256: {esc(str(self.final_receipt_sha256 or 'none'), quote=True)}
-    </div>
-  </div>
-
-  <h2>Blocked Hallucination &amp; Stale-Drift Trace</h2>
+  <h2>Answers blocked before release</h2>
   {"".join(blocked_html_parts)}
 
-  <h2>Cryptographic Receipts (lab-assurance-2)</h2>
-  <table>
-    <thead><tr><th>Receipt ID (SHA-256)</th><th>At Issue</th><th>Current Status</th><th>Claims</th><th>Manifest Anchor</th></tr></thead>
-    <tbody>{"".join(receipts_rows)}</tbody>
-  </table>
-
-  <h2>Blast Radius (Stale-on-Write Cascade)</h2>
-  <table>
-    <thead><tr><th>Downstream Record</th><th>Type</th><th>Rev</th><th>Validity</th></tr></thead>
+  <h2>What depended on the changed sources</h2>
+  <div class="table"><table>
+    <thead><tr><th>Record</th><th>Type</th><th>Revision</th><th>Validity</th></tr></thead>
     <tbody>{"".join(blast_rows)}</tbody>
-  </table>
+  </table></div>
 
-  <h2>Execution &amp; Interception Timeline</h2>
-  <table>
-    <thead><tr><th>#</th><th>Timestamp</th><th>Event</th><th>Details</th></tr></thead>
+  <h2>Receipts</h2>
+  <div class="table"><table>
+    <thead><tr><th>Receipt</th><th>When issued</th><th>Now</th><th>Claims</th><th>Manifest</th></tr></thead>
+    <tbody>{"".join(receipts_rows)}</tbody>
+  </table></div>
+
+  <h2>Timeline</h2>
+  <div class="table"><table>
+    <thead><tr><th>#</th><th>Time</th><th>Event</th><th>Details</th></tr></thead>
     <tbody>{"".join(timeline_rows)}</tbody>
-  </table>
-
-  <div class="footer">
-    Generated deterministically by EpistemicAgentGuard (epistemic-memory-core) &bull; Zero external dependencies &bull; Zero extra LLM calls for verification.
-  </div>
+  </table></div>
 </div>
 </body>
 </html>
@@ -1500,7 +1471,7 @@ class EpistemicAgentGuard:
         headers: dict[str, str] = {
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "epistemic-memory-core-grok-guard/0.5.9",
+            "User-Agent": "epistemic-memory-core-grok-guard/0.6.0",
         }
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
